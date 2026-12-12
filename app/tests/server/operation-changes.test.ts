@@ -10,6 +10,7 @@ it("classifies every write for notifications and leaves reads without notificati
   expect(operationChanges.postTeamJoin).toEqual(["membership"]);
   expect(operationChanges.postTeamLeave).toEqual(["membership"]);
   expect(operationChanges.postTaskCompletion).toEqual(["task-completions"]);
+  expect(operationChanges.postDailyTaskCompletions).toEqual(["task-completions"]);
 });
 
 it("accepts old unscoped messages for rolling deployments and scheduled jobs", () => {

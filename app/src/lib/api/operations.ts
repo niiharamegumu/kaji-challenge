@@ -102,6 +102,12 @@ export function postTaskCompletion(
 ): Promise<ApiResult<M.TaskCompletionResponse>> {
   return callOperation("postTaskCompletion", { params: { taskId }, body }, 200, options);
 }
+export function postDailyTaskCompletions(
+  body: M.DailyTaskCompletionsRequest,
+  options?: CallOptions,
+): Promise<ApiResult<M.DailyTaskCompletionsResponse>> {
+  return callOperation("postDailyTaskCompletions", { params: {}, body }, 200, options);
+}
 export function listReminders(
   params: { from: string; to: string },
   options?: CallOptions,
@@ -159,6 +165,12 @@ export function deletePenaltyRule(
 }
 export function getTaskOverview(options?: CallOptions): Promise<ApiResult<M.TaskOverviewResponse>> {
   return callOperation("getTaskOverview", { params: {} }, 200, options);
+}
+export function getMonthlyPenaltyTotals(
+  params: { month: string },
+  options?: CallOptions,
+): Promise<ApiResult<M.MonthlyPenaltyTotals>> {
+  return callOperation("getMonthlyPenaltyTotals", { params }, 200, options);
 }
 export function getPenaltySummaryMonthly(
   params?: { month?: string },

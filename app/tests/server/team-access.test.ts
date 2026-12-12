@@ -342,6 +342,26 @@ const writes: WriteCase[] = [
   },
   { name: "SetCompletion", run: (r, f) => r.SetCompletion(completion(f)) },
   {
+    name: "SetDailyCompletions",
+    run: (r, f) =>
+      r.SetDailyCompletions({
+        ...completion(f),
+        taskIds: [f.daily],
+        targetDate: date,
+      }),
+  },
+  {
+    name: "SetDailyCompletions (insert)",
+    run: (r, f) =>
+      r.SetDailyCompletions({
+        ...completion(f),
+        taskIds: [f.daily],
+        targetDate: "2026-09-26",
+        cutoff: "2026-09-26T15:00:00.000Z",
+        action: "complete",
+      }),
+  },
+  {
     name: "RecalculateMonth",
     run: (r, f) =>
       r.RecalculateMonth({
@@ -429,6 +449,7 @@ describe.each(["foreign", "moved", "removed", "revoked", "expired"] as const)(
       try {
         const value = await test.run(repo, target);
         if (test.name === "SetCompletion") expect(value).toBe(0);
+        if (test.name.startsWith("SetDailyCompletions")) expect(value).toEqual([]);
       } catch (error) {
         expect(error).toMatchObject({ status: expect.any(Number) });
         expect([401, 403, 404, 409]).toContain((error as { status: number }).status);
@@ -483,6 +504,16 @@ it("does not record a completion on behalf of another team member", async () => 
     .forSession(own.user, sessionId)
     .forMember(own.team, own.user)
     .SetCompletion({ ...completion(own), userId: other.user });
+  const applied = await c.repository
+    .forSession(own.user, sessionId)
+    .forMember(own.team, own.user)
+    .SetDailyCompletions({
+      ...completion(own),
+      taskIds: [own.daily],
+      targetDate: date,
+      userId: other.user,
+    });
+  expect(applied).toEqual([]);
   expect(await snapshot()).toEqual(before);
 });
 

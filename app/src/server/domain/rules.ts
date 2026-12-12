@@ -1,4 +1,4 @@
-import { addDays, isDate, midnightJST, weekStart, weekday } from "./dates";
+import { addDays, isDate, nextMonth, weekStart, weekday } from "./dates";
 import { invariant } from "./errors";
 
 export function effectiveName(displayName: string, nickname?: string | null) {
@@ -11,10 +11,9 @@ export function ownTeamName(name: string) {
 }
 export function effectiveAt(
   task: { createdAt: string; deletedAt?: string | null },
-  cutoff: string,
+  cutoffIso: string,
 ) {
-  const end = midnightJST(cutoff);
-  return task.createdAt < end && (!task.deletedAt || task.deletedAt >= end);
+  return task.createdAt < cutoffIso && (!task.deletedAt || task.deletedAt >= cutoffIso);
 }
 export type CompletionAction = "complete" | "incomplete" | "increment" | "decrement";
 export function completionCount(
@@ -55,25 +54,29 @@ export function occurrenceDates(
   from: string,
   to: string,
 ): string[] {
+  const start = from > record.startDate ? from : record.startDate;
+  const end = record.endDate && record.endDate < to ? record.endDate : to;
+  if (start > end) return [];
+  if (record.kind === "one_time") return start === record.startDate ? [start] : [];
+
   const result: string[] = [];
-  for (
-    let date = from > record.startDate ? from : record.startDate;
-    date <= to;
-    date = addDays(date, 1)
-  ) {
-    if (record.endDate && date > record.endDate) break;
-    if (record.kind === "one_time") {
-      if (date === record.startDate) result.push(date);
-      break;
+  if (record.scheduleType === "monthly") {
+    const lastMonth = end.slice(0, 7);
+    const day = record.startDate.slice(8);
+    for (let month = start.slice(0, 7); ; month = nextMonth(month).slice(0, 7)) {
+      const date = `${month}-${day}`;
+      if (date >= start && date <= end && isDate(date)) result.push(date);
+      if (month === lastMonth) break;
     }
-    if (
-      record.scheduleType === "daily" ||
-      (record.scheduleType === "weekly" && weekday(date) === weekday(record.startDate)) ||
-      (record.scheduleType === "monthly" && date.slice(8) === record.startDate.slice(8))
-    )
-      result.push(date);
-    // Do not advance past the inclusive end (9999-12-31 has no next 4-digit date).
-    if (date === to) break;
+    return result;
+  }
+  if (record.scheduleType !== "daily" && record.scheduleType !== "weekly") return [];
+  const weekly = record.scheduleType === "weekly";
+  const first = weekly ? (weekday(record.startDate) - weekday(start) + 7) % 7 : 0;
+  // Bound the offset before adding it, including for weeks ending at 9999-12-31.
+  const days = (Date.parse(end) - Date.parse(start)) / 86_400_000;
+  for (let offset = first; offset <= days; offset += weekly ? 7 : 1) {
+    result.push(offset === 0 ? start : addDays(start, offset));
   }
   return result;
 }

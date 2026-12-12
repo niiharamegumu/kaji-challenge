@@ -10,6 +10,20 @@ import {
 import { crons, pushMessage } from "../../src/server/application/jobs";
 describe("date and task rules", () => {
   it.each([
+    { taskIds: [] },
+    { taskIds: [""] },
+    { taskIds: ["a", "a"] },
+    { action: "increment" },
+    { targetDate: "2026-02-29" },
+  ])("rejects invalid daily batches %j", (invalid) => {
+    expect(
+      operationSchema.safeParse({
+        operation: "postDailyTaskCompletions",
+        body: { taskIds: ["a"], action: "complete", targetDate: "2026-09-14", ...invalid },
+      }).success,
+    ).toBe(false);
+  });
+  it.each([
     ["2028-01-01", "2028-12-31", true],
     ["2026-10-16", "2026-10-16", true],
     ["2028-01-01", "2029-01-01", false],
@@ -66,6 +80,19 @@ describe("date and task rules", () => {
       ),
     ).toEqual(["9999-12-30", "9999-12-31"]);
   });
+  it.each([
+    ["weekly", "2026-09-01", "2026-09-02", "2026-09-15", ["2026-09-08", "2026-09-15"]],
+    ["weekly", "9999-12-29", "9999-12-30", "9999-12-31", []],
+    ["monthly", "2024-01-29", "2024-02-03", "2024-03-01", ["2024-02-29"]],
+    ["monthly", "9999-10-31", "9999-11-01", "9999-12-31", ["9999-12-31"]],
+  ] as const)(
+    "jumps to %s dates from %s within %s to %s",
+    (scheduleType, startDate, from, to, expected) => {
+      expect(occurrenceDates({ kind: "recurring", scheduleType, startDate }, from, to)).toEqual(
+        expected,
+      );
+    },
+  );
   it("rejects date arithmetic outside four-digit years instead of returning repeating dates", () => {
     expect(isDate("0000-01-01")).toBe(false);
     expect(isDate("0001-01-01")).toBe(true);

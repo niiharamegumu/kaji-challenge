@@ -55,6 +55,7 @@ vi.mock("./lib/api/operations", () => ({
   listTasks: (...args: unknown[]) => mockListTasks(...args),
   listPenaltyRules: (...args: unknown[]) => mockListRules(...args),
   getPenaltySummaryMonthly: (...args: unknown[]) => mockSummary(...args),
+  getMonthlyPenaltyTotals: (...args: unknown[]) => mockSummary(...args),
   getMe: (...args: unknown[]) => mockGetMe(...args),
   getTeamCurrentMembers: (...args: unknown[]) => mockGetTeamCurrentMembers(...args),
   getTeamCurrentInvite: (...args: unknown[]) => mockGetTeamCurrentInvite(...args),

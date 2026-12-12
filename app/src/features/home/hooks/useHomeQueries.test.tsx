@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useHomePageQueries } from "./useHomeQueries";
 
 const mockGetTaskOverview = vi.fn();
-const mockGetPenaltySummaryMonthly = vi.fn();
+const mockGetMonthlyPenaltyTotals = vi.fn();
 const mockListPenaltyRules = vi.fn();
 
 vi.mock("../../../lib/api/operations", async () => {
@@ -14,7 +14,7 @@ vi.mock("../../../lib/api/operations", async () => {
   return {
     ...actual,
     getTaskOverview: (...args: unknown[]) => mockGetTaskOverview(...args),
-    getPenaltySummaryMonthly: (...args: unknown[]) => mockGetPenaltySummaryMonthly(...args),
+    getMonthlyPenaltyTotals: (...args: unknown[]) => mockGetMonthlyPenaltyTotals(...args),
     listPenaltyRules: (...args: unknown[]) => mockListPenaltyRules(...args),
   };
 });
@@ -50,7 +50,7 @@ function QueryProbe({ onRender }: { onRender?: () => void }) {
 describe("useHomePageQueries", () => {
   beforeEach(() => {
     mockGetTaskOverview.mockReset();
-    mockGetPenaltySummaryMonthly.mockReset();
+    mockGetMonthlyPenaltyTotals.mockReset();
     mockListPenaltyRules.mockReset();
   });
 
@@ -59,11 +59,13 @@ describe("useHomePageQueries", () => {
     const summary = deferred<{ data: { totalPenalty: number } }>();
     const rules = deferred<{ data: { items: never[] } }>();
     mockGetTaskOverview.mockReturnValue(home.promise);
-    mockGetPenaltySummaryMonthly.mockReturnValue(summary.promise);
+    mockGetMonthlyPenaltyTotals.mockReturnValue(summary.promise);
     mockListPenaltyRules.mockReturnValue(rules.promise);
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
+    const details = ["monthly-summary", "2026-07"];
+    queryClient.setQueryData(details, { taskStatusByDate: [] });
 
     render(
       <QueryClientProvider client={queryClient}>
@@ -75,8 +77,8 @@ describe("useHomePageQueries", () => {
 
     await waitFor(() => {
       expect(mockGetTaskOverview).toHaveBeenCalledOnce();
-      expect(mockGetPenaltySummaryMonthly).toHaveBeenCalledOnce();
-      expect(mockGetPenaltySummaryMonthly).toHaveBeenCalledWith(
+      expect(mockGetMonthlyPenaltyTotals).toHaveBeenCalledOnce();
+      expect(mockGetMonthlyPenaltyTotals).toHaveBeenCalledWith(
         {
           month: "2026-07",
         },
@@ -89,11 +91,12 @@ describe("useHomePageQueries", () => {
     summary.resolve({ data: { totalPenalty: 3 } });
     rules.resolve({ data: { items: [] } });
     expect(await screen.findByText("home-ready:2026-07:3:0")).toBeInTheDocument();
+    expect(queryClient.getQueryData(details)).toEqual({ taskStatusByDate: [] });
   });
 
   it("does not rerender the page when background refetches return unchanged data", async () => {
     mockGetTaskOverview.mockResolvedValue({ data: {} });
-    mockGetPenaltySummaryMonthly.mockResolvedValue({ data: { totalPenalty: 3 } });
+    mockGetMonthlyPenaltyTotals.mockResolvedValue({ data: { totalPenalty: 3 } });
     mockListPenaltyRules.mockResolvedValue({ data: { items: [] } });
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: Infinity } },

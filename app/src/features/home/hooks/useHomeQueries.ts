@@ -7,16 +7,16 @@ import {
 } from "@tanstack/react-query";
 
 import {
+  getMonthlyPenaltyTotals,
   getTaskOverview,
+  postDailyTaskCompletions,
   postTaskCompletion,
+  type DailyTaskCompletionsRequest,
   type TaskCompletionActor,
   type TaskCompletionRequest,
   type TaskOverviewResponse,
 } from "../../../lib/api/operations";
-import {
-  monthlyPenaltySummaryQueryOptions,
-  penaltyRulesWithDeletedQueryOptions,
-} from "../../../shared/query/monthlyPenaltyQueries";
+import { penaltyRulesWithDeletedQueryOptions } from "../../../shared/query/monthlyPenaltyQueries";
 import { queryKeys } from "../../../shared/query/queryKeys";
 import { dateStringInJST } from "../../../shared/utils/dates";
 import { formatError } from "../../../shared/utils/errors";
@@ -33,6 +33,26 @@ type CompletionChange = {
   completed: boolean;
   count: number;
 };
+type CompletionMutation =
+  | CompletionChange
+  | (DailyTaskCompletionsRequest & { actor?: TaskCompletionActor });
+
+function changesFor(input: CompletionMutation): CompletionChange[] {
+  if ("taskId" in input) return [input];
+  const { targetDate, action, actor } = input;
+  return input.taskIds.map((taskId) => ({
+    taskId,
+    targetDate,
+    action,
+    actor,
+    completed: action === "complete",
+    count: 0,
+  }));
+}
+
+function hasPendingTask(input: CompletionMutation, matches: (taskId: string) => boolean) {
+  return "taskId" in input ? matches(input.taskId) : input.taskIds.some(matches);
+}
 
 /** 確定済みデータへ未完了mutationを重ねる。共有キャッシュの全体rollbackはしない。 */
 function applyChanges(
@@ -136,10 +156,11 @@ function completionChange(
 }
 
 function usePendingCompletions() {
-  return useMutationState({
+  const pending = useMutationState({
     filters: { mutationKey: completionMutationKey, status: "pending" },
-    select: (mutation) => mutation.state.variables as CompletionChange,
+    select: (mutation) => mutation.state.variables as CompletionMutation,
   });
+  return pending.flatMap(changesFor);
 }
 
 export const homeQueryOptions = queryOptions({
@@ -147,8 +168,13 @@ export const homeQueryOptions = queryOptions({
   queryFn: async ({ signal }) => (await getTaskOverview({ signal })).data,
 });
 
-export const previousMonthPenaltySummaryQueryOptions = () =>
-  monthlyPenaltySummaryQueryOptions(previousMonthKey(dateStringInJST().slice(0, 7)));
+export const previousMonthPenaltySummaryQueryOptions = (
+  month = previousMonthKey(dateStringInJST().slice(0, 7)),
+) =>
+  queryOptions({
+    queryKey: [...queryKeys.monthlySummary, month, "totals"],
+    queryFn: async ({ signal }) => (await getMonthlyPenaltyTotals({ month }, { signal })).data,
+  });
 
 export function useHomePageQueries() {
   const pendingCompletions = usePendingCompletions();
@@ -156,7 +182,7 @@ export function useHomePageQueries() {
   const [homeQuery, previousMonthPenaltySummaryQuery, penaltyRulesQuery] = useSuspenseQueries({
     queries: [
       homeQueryOptions,
-      monthlyPenaltySummaryQueryOptions(previousMonth),
+      previousMonthPenaltySummaryQueryOptions(previousMonth),
       penaltyRulesWithDeletedQueryOptions,
     ],
   });
@@ -182,15 +208,31 @@ export function useToggleCompletionMutation(
   const mutation = useMutation({
     mutationKey: completionMutationKey,
     onMutate: () => queryClient.cancelQueries({ queryKey: queryKeys.home }),
-    mutationFn: ({ taskId, action, targetDate }: CompletionChange) =>
-      postTaskCompletion(taskId, { targetDate, action }),
-    onSuccess: async ({ data }, change) => {
+    mutationFn: async (input: CompletionMutation): Promise<CompletionChange[]> => {
+      if ("taskIds" in input) {
+        const { taskIds, targetDate, action } = input;
+        const { data } = await postDailyTaskCompletions({ taskIds, targetDate, action });
+        const skipped = new Set(data.skippedTaskIds);
+        return changesFor(input).filter((change) => !skipped.has(change.taskId));
+      }
+      const { data } = await postTaskCompletion(input.taskId, {
+        targetDate: input.targetDate,
+        action: input.action,
+      });
+      return [{ ...input, completed: data.completed }];
+    },
+    onSuccess: async (changes, input) => {
+      if ("taskIds" in input && changes.length !== input.taskIds.length) {
+        setStatus(
+          `更新失敗: ${input.taskIds.length - changes.length}件のタスクを更新できませんでした。`,
+        );
+      }
       await queryClient.cancelQueries({ queryKey: queryKeys.home });
       // 週次は応答の絶対件数ではなく、この操作の増減だけを反映する。
       // 応答順が逆転しても、他のpending mutationを二重に数えない。最後にDBと同期する。
       queryClient.setQueryData<TaskOverviewResponse>(
         queryKeys.home,
-        (home) => home && applyChanges(home, [{ ...change, completed: data.completed }]),
+        (home) => home && applyChanges(home, changes),
       );
     },
     onError: async (error) => {
@@ -223,23 +265,24 @@ export function useToggleCompletionMutation(
       if (
         queryClient.isMutating({
           mutationKey: completionMutationKey,
-          predicate: (item) => dailyTaskIds.has((item.state.variables as CompletionChange).taskId),
+          predicate: (item) =>
+            hasPendingTask(item.state.variables as CompletionMutation, (id) =>
+              dailyTaskIds.has(id),
+            ),
         }) > 0
       )
         return;
 
       const completed = home.dailyTasks.some((item) => !item.completedToday);
-      for (const item of home.dailyTasks) {
-        if (item.completedToday === completed) continue;
-        mutation.mutate({
-          taskId: item.task.id,
-          action: completed ? "complete" : "incomplete",
-          targetDate,
-          actor,
-          completed,
-          count: 0,
-        });
-      }
+      const taskIds = home.dailyTasks
+        .filter((item) => item.completedToday !== completed)
+        .map((item) => item.task.id);
+      mutation.mutate({
+        taskIds,
+        action: completed ? "complete" : "incomplete",
+        targetDate,
+        actor,
+      });
     },
     toggle: (intent: CompletionIntent) => {
       const home = queryClient.getQueryData<TaskOverviewResponse>(queryKeys.home);
@@ -252,7 +295,11 @@ export function useToggleCompletionMutation(
       const taskHasPendingChange =
         queryClient.isMutating({
           mutationKey: completionMutationKey,
-          predicate: (item) => (item.state.variables as CompletionChange).taskId === intent.taskId,
+          predicate: (item) =>
+            hasPendingTask(
+              item.state.variables as CompletionMutation,
+              (id) => id === intent.taskId,
+            ),
         }) > 0;
       if (isStateChange && taskHasPendingChange) return;
 

@@ -17,9 +17,10 @@ import * as map from "./mappers";
 import {
   closeMonth,
   monthCandidate,
+  monthlyPenaltyTotals,
   monthlySummary,
   overview,
-  reminderOccurrences,
+  reminderDays,
 } from "./summary";
 
 export interface OperationContext {
@@ -150,15 +151,15 @@ export async function executeOperation(
       data = { teamId: member.TeamID };
       break;
     }
-    case "listTasks":
+    case "listTasks": {
+      const fromWeek = weekStart(today);
       data = {
-        items: (
-          await repo.ListTasksByTeamID(teamId, { fromWeek: weekStart(today), includeNext: true })
-        )
+        items: (await repo.ListTasksByTeamID(teamId, { fromWeek, includeNext: true }))
           .filter((task) => !input.params.type || task.Type === input.params.type)
-          .map((task) => map.task(task, today)),
+          .map((task) => map.task(task, fromWeek)),
       };
       break;
+    }
     case "postTask": {
       const body = input.body;
       const id = crypto.randomUUID();
@@ -182,15 +183,14 @@ export async function executeOperation(
         CreatedAt: now,
         UpdatedAt: now,
       });
-      data = map.task(
-        await repo.GetTaskByID(id, { fromWeek: weekStart(today), includeNext: true }),
-        today,
-      );
+      const fromWeek = weekStart(today);
+      data = map.task(await repo.GetTaskByID(id, { fromWeek, includeNext: true }), fromWeek);
       break;
     }
     case "patchTask": {
+      const fromWeek = weekStart(today);
       const task = await repo.GetTaskByID(input.params.taskId, {
-        fromWeek: weekStart(today),
+        fromWeek,
         includeNext: true,
       });
       const body = input.body;
@@ -211,10 +211,7 @@ export async function executeOperation(
           task.Type === "daily" ? undefined : body.requiredCompletionsPerWeek,
         UpdatedAt: now,
       });
-      data = map.task(
-        await repo.GetTaskByID(task.ID, { fromWeek: weekStart(today), includeNext: true }),
-        today,
-      );
+      data = map.task(await repo.GetTaskByID(task.ID, { fromWeek, includeNext: true }), fromWeek);
       break;
     }
     case "deleteTask": {
@@ -228,8 +225,9 @@ export async function executeOperation(
       break;
     }
     case "postTasksReorder": {
+      const fromWeek = weekStart(today);
       const rows = await repo.ListTasksByTeamID(teamId, {
-        fromWeek: weekStart(today),
+        fromWeek,
         includeNext: true,
       });
       const ids = input.body.taskIds;
@@ -248,12 +246,29 @@ export async function executeOperation(
         now,
       });
       data = {
-        items: (
-          await repo.ListTasksByTeamID(teamId, { fromWeek: weekStart(today), includeNext: true })
-        )
+        items: (await repo.ListTasksByTeamID(teamId, { fromWeek, includeNext: true }))
           .filter((task) => task.Type === firstTask.Type)
-          .map((task) => map.task(task, today)),
+          .map((task) => map.task(task, fromWeek)),
       };
+      break;
+    }
+    case "postDailyTaskCompletions": {
+      const { targetDate, action, taskIds } = input.body;
+      // Past corrections must go through the single-task path and recalculate the month.
+      invariant(targetDate === today, "日付が変わりました。再取得してください。", 409);
+      const applied = new Set(
+        await repo.SetDailyCompletions({
+          teamId,
+          userId,
+          taskIds,
+          targetDate,
+          action,
+          now,
+          cutoff: midnightJST(addDays(today, 1)),
+        }),
+      );
+      didChange = applied.size > 0;
+      data = { skippedTaskIds: taskIds.filter((id) => !applied.has(id)) };
       break;
     }
     case "postTaskCompletion": {
@@ -263,9 +278,9 @@ export async function executeOperation(
       invariant(task.TeamID === teamId, "task not found", 404);
       invariant(task.Type === "daily" || task.Type === "weekly", "invalid task type");
       const periodStart = task.Type === "daily" ? targetDate : weekStart(targetDate);
-      const periodEnd = addDays(periodStart, task.Type === "daily" ? 1 : 7);
+      const cutoff = midnightJST(addDays(periodStart, task.Type === "daily" ? 1 : 7));
       invariant(
-        effectiveAt({ createdAt: task.CreatedAt, deletedAt: task.DeletedAt }, periodEnd),
+        effectiveAt({ createdAt: task.CreatedAt, deletedAt: task.DeletedAt }, cutoff),
         "task was not effective in target period",
       );
       const required = requiredForWeek(task, periodStart);
@@ -280,7 +295,7 @@ export async function executeOperation(
         type: task.Type,
         target: periodStart,
         action,
-        cutoff: midnightJST(periodEnd),
+        cutoff,
         now,
         recalculateMonth: isPastPeriod ? month : undefined,
         ensureCoverage: month < today.slice(0, 7),
@@ -346,19 +361,7 @@ export async function executeOperation(
       const { from, to } = input.params;
       validateReminderRange(from, to);
       const start = from > today.slice(0, 7) + "-01" ? from : today.slice(0, 7) + "-01";
-      const items = await reminderOccurrences(repo, teamId, start, to, todayJST(context.now));
-      const itemsByDate = new Map<string, typeof items>();
-      for (const item of items) {
-        const day = itemsByDate.get(item.date);
-        if (day) day.push(item);
-        else itemsByDate.set(item.date, [item]);
-      }
-      data = {
-        days: [...itemsByDate].map(([date, occurrences]) => ({
-          date,
-          items: occurrences,
-        })),
-      };
+      data = { days: await reminderDays(repo, teamId, start, to, today) };
       break;
     }
     case "postReminder": {
@@ -416,6 +419,9 @@ export async function executeOperation(
     }
     case "getTaskOverview":
       data = await overview(repo, teamId, context.now);
+      break;
+    case "getMonthlyPenaltyTotals":
+      data = await monthlyPenaltyTotals(repo, teamId, input.params.month, context.now);
       break;
     case "getPenaltySummaryMonthly":
       data = await monthlySummary(
