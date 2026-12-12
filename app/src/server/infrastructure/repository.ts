@@ -7,6 +7,7 @@ import {
   gte,
   or,
   isNull,
+  inArray,
   exists,
   desc,
   count,
@@ -16,7 +17,7 @@ import {
 } from "drizzle-orm";
 import type * as P from "../application/ports";
 import { AppError } from "../domain/errors";
-import { addDays, todayJST, weekStart } from "../domain/dates";
+import { addDays, midnightJST, todayJST, weekStart } from "../domain/dates";
 import type { WeeklyRequirement } from "../domain/task-requirements";
 import { requiredForWeekSql } from "./task-requirements";
 import { summaryStatements } from "./summary-statements";
@@ -91,11 +92,13 @@ function weeklyRequirements(window?: P.WeeklyRequirementWindow) {
         }`
     : sql`SELECT effective_week, required_completions_per_week
         FROM task_weekly_requirements WHERE task_id=${tasks.id}`;
-  return sql<string>`(
+  return sql<string>`CASE WHEN ${tasks.type}='weekly' THEN (
     SELECT json_group_array(json_object('effectiveWeek', r.effective_week,
       'requiredCompletionsPerWeek', r.required_completions_per_week))
     FROM (${rows}) r
-  )`.mapWith((value: string): WeeklyRequirement[] => JSON.parse(value));
+  ) ELSE '[]' END`.mapWith((value: string): WeeklyRequirement[] =>
+    value === "[]" ? [] : JSON.parse(value),
+  );
 }
 const monthlyTaskFields = {
   ID: tasks.id,
@@ -227,6 +230,25 @@ export class D1Repository implements P.Repository {
       throw new AppError(403, "forbidden", "user has no team membership");
     return { TeamID: row.TeamID, Role: row.Role, TeamName: row.TeamName };
   }
+  // Separate index ranges for live and recently deleted tasks. A single OR
+  // scans the entire team's history for each of the three monthly queries.
+  private taskIdsActiveSince(teamId: string, since: string | null, type?: "daily" | "weekly") {
+    const ids = (deletion: SQL) =>
+      this.db
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(
+          and(
+            eq(tasks.team_id, teamId),
+            this.teamAccess(tasks.team_id),
+            type && eq(tasks.type, type),
+            deletion,
+          ),
+        );
+    const active = ids(isNull(tasks.deleted_at));
+    return since === null ? active : active.unionAll(ids(gte(tasks.deleted_at, since)));
+  }
+
   async ListTaskCompletionDailyByMonthAndTeam(
     arg: P.ListTaskCompletionDailyByMonthAndTeamParams,
   ): Promise<P.ListTaskCompletionDailyByMonthAndTeamRow[]> {
@@ -239,13 +261,14 @@ export class D1Repository implements P.Repository {
         TargetDate: taskCompletionDaily.target_date,
       })
       .from(taskCompletionDaily)
-      .innerJoin(tasks, eq(tasks.id, taskCompletionDaily.task_id))
       .leftJoin(user, eq(user.id, taskCompletionDaily.completed_by_user_id))
       .where(
         and(
-          eq(tasks.team_id, arg.TeamID),
+          inArray(
+            taskCompletionDaily.task_id,
+            this.taskIdsActiveSince(arg.TeamID, midnightJST(arg.TargetDate), "daily"),
+          ),
           gte(taskCompletionDaily.target_date, arg.TargetDate),
-          this.teamAccess(tasks.team_id),
           lt(taskCompletionDaily.target_date, arg.BeforeDate),
         ),
       )
@@ -268,6 +291,7 @@ export class D1Repository implements P.Repository {
         and(
           eq(tasks.team_id, arg.TeamID),
           eq(tasks.type, "daily"),
+          arg.ActiveOnly ? isNull(tasks.deleted_at) : undefined,
           this.teamAccess(tasks.team_id),
           eq(taskCompletionDaily.target_date, arg.TargetDate),
         ),
@@ -307,14 +331,14 @@ export class D1Repository implements P.Repository {
         CompletedByColorHex: user.colorHex,
       })
       .from(taskCompletionWeeklyEntries)
-      .innerJoin(tasks, eq(tasks.id, taskCompletionWeeklyEntries.task_id))
       .leftJoin(user, eq(user.id, taskCompletionWeeklyEntries.completed_by_user_id))
       .where(
         and(
-          eq(tasks.team_id, arg.TeamID),
-          eq(tasks.type, "weekly"),
+          inArray(
+            taskCompletionWeeklyEntries.task_id,
+            this.taskIdsActiveSince(arg.TeamID, midnightJST(arg.WeekStart), "weekly"),
+          ),
           gte(taskCompletionWeeklyEntries.week_start, arg.WeekStart),
-          this.teamAccess(tasks.team_id),
           lt(taskCompletionWeeklyEntries.week_start, arg.BeforeWeekStart),
         ),
       )
@@ -346,6 +370,7 @@ export class D1Repository implements P.Repository {
           eq(tasks.team_id, arg.TeamID),
           eq(tasks.type, "weekly"),
           eq(taskCompletionWeeklyEntries.week_start, arg.WeekStart),
+          arg.ActiveOnly ? isNull(tasks.deleted_at) : undefined,
           this.teamAccess(tasks.team_id),
         ),
       )
@@ -428,22 +453,22 @@ export class D1Repository implements P.Repository {
         )`
       : sql`1`;
     const valid = sql`${this.teamAccess(arg.TeamID)} AND ${assigneeIsMember}`;
+    const group = and(eq(tasks.type, arg.Type), isNull(tasks.deleted_at));
+    const first = sql`(SELECT MIN(sort_key) FROM tasks WHERE team_id=${arg.TeamID} AND ${group})`;
+    // Leave room for future prepends. Shift only when the first positive key is occupied.
+    const headroom = 1_000_000;
     const [, created] = await this.db.batch([
       this.db
         .update(tasks)
-        .set({ sort_key: sql`${tasks.sort_key}+100` })
+        .set({ sort_key: sql`${tasks.sort_key}+${headroom}` })
+        // A NULL lookup key avoids scanning the group when no shift is needed.
         .where(
-          and(
-            eq(tasks.team_id, arg.TeamID),
-            eq(tasks.type, arg.Type),
-            isNull(tasks.deleted_at),
-            valid,
-          ),
+          and(sql`${tasks.team_id} = CASE WHEN ${first}=1 THEN ${arg.TeamID} END`, group, valid),
         ),
       this.db
         .insert(tasks)
         .select(
-          sql`SELECT ${arg.ID},${arg.TeamID},${arg.Title},${arg.Notes},${arg.Type},${arg.PenaltyPoints},${arg.AssigneeUserID || null},${arg.RequiredCompletionsPerWeek},100,${arg.CreatedAt},${arg.UpdatedAt},NULL WHERE ${valid}`,
+          sql`SELECT ${arg.ID},${arg.TeamID},${arg.Title},${arg.Notes},${arg.Type},${arg.PenaltyPoints},${arg.AssigneeUserID || null},${arg.RequiredCompletionsPerWeek},COALESCE(${first}-1,${headroom}),${arg.CreatedAt},${arg.UpdatedAt},NULL WHERE ${valid}`,
         ),
     ]);
     if (!created.meta.changes)
@@ -518,13 +543,8 @@ export class D1Repository implements P.Repository {
       .from(tasks)
       .where(
         and(
-          eq(tasks.team_id, arg.TeamID),
+          inArray(tasks.id, this.taskIdsActiveSince(arg.TeamID, arg.DeletedAt)),
           lt(tasks.created_at, arg.CreatedAt),
-          this.teamAccess(tasks.team_id),
-          or(
-            isNull(tasks.deleted_at),
-            arg.DeletedAt === null ? sql`FALSE` : gte(tasks.deleted_at, arg.DeletedAt),
-          ),
         ),
       )
       .orderBy(tasks.type, tasks.sort_key, tasks.created_at, tasks.id);
@@ -724,18 +744,33 @@ export class D1Repository implements P.Repository {
   async FindOldestMonthCloseCandidate(
     arg: P.FindOldestMonthCloseCandidateParams,
   ): Promise<P.FindOldestMonthCloseCandidateRow> {
-    const rows = await this.db.all<{ MonthStart: string; PendingMonthCount: number }>(
-      sql`WITH RECURSIVE months(month_start) AS (
- SELECT strftime('%Y-%m-01',MIN(${tasks.created_at}),'+9 hours') FROM ${tasks} WHERE ${tasks.team_id}=${arg.TeamID} AND ${this.teamAccess(tasks.team_id)}
- UNION ALL SELECT date(month_start,'+1 month') FROM months WHERE date(month_start,'+1 month')<${arg.CurrentMonthStart}
-), eligible AS (
- SELECT month_start FROM months m WHERE month_start<${arg.CurrentMonthStart}
- AND EXISTS (SELECT 1 FROM ${tasks} WHERE ${tasks.team_id}=${arg.TeamID}
-  AND ${tasks.created_at}<strftime('%Y-%m-%dT%H:%M:%fZ',m.month_start,'+1 month','-9 hours')
-  AND (${tasks.deleted_at} IS NULL OR ${tasks.deleted_at}>=strftime('%Y-%m-%dT%H:%M:%fZ',m.month_start,'-9 hours')))
- AND NOT EXISTS (SELECT 1 FROM ${monthlyPenaltySummaries} WHERE ${monthlyPenaltySummaries.team_id}=${arg.TeamID} AND ${monthlyPenaltySummaries.month_start}=m.month_start AND ${monthlyPenaltySummaries.is_closed}=1)
-) SELECT month_start AS MonthStart, COUNT(*) OVER() AS PendingMonthCount FROM eligible ORDER BY month_start LIMIT 1`,
-    );
+    // Group lifetimes once. The latest end among tasks already started tells us
+    // whether each month has any coverage, even across gaps and overlapping tasks.
+    const rows = await this.db.all<{ MonthStart: string; PendingMonthCount: number }>(sql`
+      WITH RECURSIVE lifetimes AS MATERIALIZED (
+        SELECT strftime('%Y-%m-01', created_at, '+9 hours') AS first_month,
+               MAX(COALESCE(strftime('%Y-%m-01', deleted_at, '+9 hours'), ${arg.CurrentMonthStart})) AS last_month
+        FROM tasks
+        WHERE team_id = ${arg.TeamID} AND ${this.teamAccess(tasks.team_id)}
+        GROUP BY first_month
+      ), months(month_start) AS (
+        SELECT MIN(first_month) FROM lifetimes
+        UNION ALL
+        SELECT date(month_start, '+1 month') FROM months
+        WHERE date(month_start, '+1 month') < ${arg.CurrentMonthStart}
+      ), coverage AS (
+        SELECT month_start, MAX(last_month) OVER (ORDER BY month_start) AS through_month
+        FROM months LEFT JOIN lifetimes ON first_month = month_start
+      )
+      SELECT MIN(month_start) AS MonthStart, COUNT(*) AS PendingMonthCount
+      FROM coverage c
+      WHERE month_start < ${arg.CurrentMonthStart} AND month_start <= through_month
+        AND NOT EXISTS (
+          SELECT 1 FROM monthly_penalty_summaries s
+          WHERE s.team_id = ${arg.TeamID} AND s.month_start = c.month_start AND s.is_closed = 1
+        )
+      HAVING COUNT(*) > 0
+    `);
     return required(rows, "FindOldestMonthCloseCandidate");
   }
   async GetMonthlyPenaltySummary(
@@ -1186,6 +1221,43 @@ export class D1Repository implements P.Repository {
     const rows = results.at(-1) as Awaited<typeof countCompletions>;
     return rows[0].count;
   }
+  async SetDailyCompletions(arg: P.SetDailyCompletionsParams): Promise<string[]> {
+    // One bound list regardless of the number of tasks. Recheck scope inside the batch.
+    const eligible = this.db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(
+        and(
+          sql`${tasks.id} IN (SELECT value FROM json_each(${JSON.stringify(arg.taskIds)}))`,
+          eq(tasks.team_id, arg.teamId),
+          eq(tasks.type, "daily"),
+          lt(tasks.created_at, arg.cutoff),
+          or(isNull(tasks.deleted_at), gte(tasks.deleted_at, arg.cutoff)),
+          this.teamAccess(tasks.team_id),
+          this.identityAccess(arg.userId),
+        ),
+      );
+    const change =
+      arg.action === "complete"
+        ? this.db
+            .insert(taskCompletionDaily)
+            .select(sql`
+          SELECT id, ${arg.targetDate}, ${arg.userId}, ${arg.now} FROM (${eligible}) WHERE 1
+        `)
+            .onConflictDoNothing()
+        : this.db
+            .delete(taskCompletionDaily)
+            .where(
+              and(
+                eq(taskCompletionDaily.target_date, arg.targetDate),
+                sql`${taskCompletionDaily.task_id} IN (${eligible})`,
+              ),
+            );
+    // Already in the requested state is also success. Keep an earlier actor on conflict.
+    const [, rows] = await this.db.batch([change, eligible]);
+    return rows.map((row) => row.id);
+  }
+
   async RecalculateMonth(arg: P.RecalculateMonthParams): Promise<void> {
     const statements = summaryStatements(this.db, { ...arg, access: this.teamAccess(arg.teamId) });
     await this.db.batch(statements);

@@ -5,7 +5,7 @@ import {
   monthlyPenaltySummaryTriggeredRules as triggered,
   closeRuns,
 } from "./schema";
-import { addDays, nextMonth, weekStart } from "../domain/dates";
+import { addDays, midnightJST, nextMonth, weekStart } from "../domain/dates";
 import { requiredForWeekSql } from "./task-requirements";
 
 type SummaryOptions = {
@@ -66,30 +66,39 @@ export function summaryStatements(db: Database, options: SummaryOptions) {
     .onConflictDoNothing();
 
   // JSTの期間終了時点で有効な家事だけを対象に、DBの現在の完了記録から再計算する。
+  const penaltyBase = (type: "daily" | "weekly") => {
+    const daily = type === "daily";
+    // Compute each cutoff once. Use two disjoint index ranges to keep earlier
+    // deletions out of the period × task join, including for crossing weeks.
+    const candidates = sql`SELECT id, created_at, deleted_at, penalty_points, required_completions_per_week
+      FROM tasks WHERE team_id = ${teamId} AND type = ${type}`;
+    return sql`
+      WITH periods AS MATERIALIZED (
+        SELECT target_date, strftime('%Y-%m-%dT%H:%M:%fZ', target_date,
+          ${daily ? "+1 day" : "+7 days"}, '-9 hours') AS cutoff
+        FROM close_runs
+        WHERE team_id = ${teamId} AND scope = ${daily ? "close_day" : "close_week"}
+          AND target_date >= ${daily ? start : addDays(start, -6)}
+          AND target_date < ${daily ? end : addDays(end, -6)}
+      ), candidates AS MATERIALIZED (
+        ${candidates} AND deleted_at IS NULL
+        UNION ALL
+        ${candidates} AND deleted_at >= ${midnightJST(start)}
+      )
+      SELECT COALESCE(SUM(t.penalty_points), 0)
+      FROM periods c JOIN candidates t ON t.created_at < c.cutoff
+      WHERE (t.deleted_at IS NULL OR t.deleted_at >= c.cutoff)
+    `;
+  };
   const dailyPenalty = sql`(
-    SELECT COALESCE(SUM(t.penalty_points), 0)
-    FROM close_runs c
-    JOIN tasks t ON t.team_id = c.team_id AND t.type = 'daily'
-      AND t.created_at < strftime('%Y-%m-%dT%H:%M:%fZ', c.target_date, '+1 day', '-9 hours')
-      AND (t.deleted_at IS NULL
-        OR t.deleted_at >= strftime('%Y-%m-%dT%H:%M:%fZ', c.target_date, '+1 day', '-9 hours'))
-    WHERE c.team_id = ${teamId} AND c.scope = 'close_day'
-      AND c.target_date >= ${start} AND c.target_date < ${end}
+    ${penaltyBase("daily")}
       AND NOT EXISTS (
         SELECT 1 FROM task_completion_daily d
         WHERE d.task_id = t.id AND d.target_date = c.target_date
       )
   )`;
   const weeklyPenalty = sql`(
-    SELECT COALESCE(SUM(t.penalty_points), 0)
-    FROM close_runs c
-    JOIN tasks t ON t.team_id = c.team_id AND t.type = 'weekly'
-      AND t.created_at < strftime('%Y-%m-%dT%H:%M:%fZ', c.target_date, '+7 days', '-9 hours')
-      AND (t.deleted_at IS NULL
-        OR t.deleted_at >= strftime('%Y-%m-%dT%H:%M:%fZ', c.target_date, '+7 days', '-9 hours'))
-    WHERE c.team_id = ${teamId} AND c.scope = 'close_week'
-      AND c.target_date >= ${addDays(start, -6)}
-      AND c.target_date < ${addDays(end, -6)}
+    ${penaltyBase("weekly")}
       AND (
         SELECT COUNT(*) FROM task_completion_weekly_entries w
         WHERE w.task_id = t.id AND w.week_start = c.target_date

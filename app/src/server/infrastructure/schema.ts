@@ -79,6 +79,7 @@ export const penaltyRules = sqliteTable(
     uniqueIndex("penalty_threshold_uq")
       .on(t.team_id, t.threshold)
       .where(sql`${t.deleted_at} IS NULL`),
+    index("penalty_team_threshold_idx").on(t.team_id, t.threshold),
     check("penalty_rules_check_1", sql`${t.threshold}>=1`),
   ],
 );
@@ -180,6 +181,14 @@ export const tasks = sqliteTable(
     }).onDelete("restrict"),
     foreignKey({ columns: [t.team_id], foreignColumns: [teams.id] }).onDelete("cascade"),
     index("tasks_team_sort_idx").on(t.team_id, t.type, t.sort_key, t.created_at),
+    index("tasks_team_deleted_order_idx").on(
+      t.team_id,
+      t.deleted_at,
+      t.type,
+      t.sort_key,
+      t.created_at,
+      t.id,
+    ),
     check("tasks_check_1", sql`${t.type} IN('daily','weekly')`),
     check("tasks_check_2", sql`${t.penalty_points} BETWEEN 0 AND 1000`),
     check("tasks_check_3", sql`${t.required_completions_per_week} BETWEEN 1 AND 7`),

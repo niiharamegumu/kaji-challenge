@@ -67,3 +67,7 @@ SQL migrationがDDLの正本です。schemaの変更だけではDBは更新さ�
 ## 共有ページの廃止
 
 `0015_remove_shared_pages.sql` は共有ページ本文・編集権を持つ `shared_pages` と作成記録を持つ `shared_page_creations` を削除する。既存環境では共有ページを廃止したWorkerへの切り替え後に適用する。
+
+## チーム単位の一覧取得
+
+`0016_team_lookup_indexes.sql` で2つの索引を追加する。`penalty_team_threshold_idx` は削除済みを含むペナルティ一覧・過去月のルール評価をチーム内に絞る。既存の有効ルールの一意制約は維持する。`tasks_team_deleted_order_idx` はチームと削除日時を先頭に置き、現在の一覧・追加時の最小キー検索と、対象月以降に削除された家事の範囲検索に使う。既存データの変更はない。
