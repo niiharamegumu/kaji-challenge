@@ -29,9 +29,10 @@ Applicationは応答前にも認証と期待する所属を再確認し、所属
 | postTeamJoin、postTeamLeave | GetInviteCode、GetUserByID、MoveMember、ListMembershipsByUserID。本人・移動元所属・招待先/期限をbatchで確認 | team-access：不正/期限切れ/置換済み招待、別本人、空の他チーム、失敗時の副作用なし、正常参加/脱退、owner引継ぎ、rollback。d1-atomic：並行移動 |
 | listTasks、postTask、patchTask、deleteTask、postTasksReorder | ListTasksByTeamID、CreateTask、GetTaskByID、UpdateTask、DeleteTask、Reorder。担当者も対象チーム所属に限定 | team-accessのread/list/create/update/delete/reorder、operations-functionsの他チームID、database/d1-atomic/weekly-progressの正常系・競合 |
 | postTaskCompletion | GetTaskByID、SetCompletion。対象task/team/type/有効期間と本人を照合。変更・再集計・返却件数に同じ条件を使用 | team-access：他チームと他人名義、返却件数の非開示。d1-atomic/weekly-progress：加減算・競合・rollback |
+| postDailyTaskCompletions | SetDailyCompletions。JST当日に限定し、変更と結果取得の両方で本人・所属・対象チーム・日間種別・有効期間を照合。無効なIDと他チームのIDは同じ扱い | team-access、summary、repository-performance |
 | listReminderDefinitions、listReminders、postReminder、patchReminder、deleteReminder | ListRemindersByTeamID、CreateReminder、GetReminderByID、UpdateReminder、DeleteReminder | team-accessの全CRUD、operations-functionsの他チームID、database/summaryの正常系 |
 | listPenaltyRules、postPenaltyRule、patchPenaltyRule、deletePenaltyRule | ListPenaltyRulesByTeamID、ListUndeletedPenaltyRulesByTeamID、CreatePenaltyRule、GetUndeletedPenaltyRuleByID、UpdatePenaltyRule、SoftDeletePenaltyRule | team-accessの全CRUD、operations-functionsの他チームID、database/summary |
-| getTaskOverview、getPenaltySummaryMonthly、getMonthCloseCandidate、postMonthClose | 下記の集計・履歴SQL、RecalculateMonth。保存を伴う締めも対象teamと認証を確認 | team-accessの全集計read/close、summary/database/d1-atomic |
+| getTaskOverview、getMonthlyPenaltyTotals、getPenaltySummaryMonthly、getMonthCloseCandidate、postMonthClose | 下記の集計・履歴SQL、RecalculateMonth。保存を伴う締めも対象teamと認証を確認 | team-accessの全集計read/close、summary/database/d1-atomic |
 | getPushSubscriptionsMe、postPushSubscription、deletePushSubscription | ListPushSubscriptionsByUserID、UpsertPushSubscription、DeactivatePushSubscriptionByIDAndUser。現在チームと本人を照合 | team-access：別本人/他チーム/旧所属、operations-functions：他人の購読ID、push：endpoint乗っ取り・rollback |
 
 集計・履歴のSQLも個別に否定テストへ登録する：

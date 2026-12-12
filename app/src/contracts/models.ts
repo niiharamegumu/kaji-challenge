@@ -45,6 +45,10 @@ export type UpdateTaskRequest = z.infer<typeof Schemas.UpdateTaskRequestSchema>;
 export type ReorderTasksRequest = z.infer<typeof Schemas.ReorderTasksRequestSchema>;
 export type TaskCompletionRequest = z.infer<typeof Schemas.TaskCompletionRequestSchema>;
 export type TaskCompletionResponse = z.infer<typeof Schemas.TaskCompletionResponseSchema>;
+export type DailyTaskCompletionsRequest = z.infer<typeof Schemas.DailyTaskCompletionsRequestSchema>;
+export type DailyTaskCompletionsResponse = z.infer<
+  typeof Schemas.DailyTaskCompletionsResponseSchema
+>;
 export type TaskCompletionActor = z.infer<typeof Schemas.TaskCompletionActorSchema>;
 export type TaskCompletionSlot = z.infer<typeof Schemas.TaskCompletionSlotSchema>;
 export type PenaltyRule = z.infer<typeof Schemas.PenaltyRuleSchema>;
@@ -56,6 +60,7 @@ export type TaskOverviewResponse = z.infer<typeof Schemas.TaskOverviewResponseSc
 export type MonthlyTaskStatusItem = z.infer<typeof Schemas.MonthlyTaskStatusItemSchema>;
 export type MonthlyTaskStatusGroup = z.infer<typeof Schemas.MonthlyTaskStatusGroupSchema>;
 export type MonthlyPenaltySummary = z.infer<typeof Schemas.MonthlyPenaltySummarySchema>;
+export type MonthlyPenaltyTotals = z.infer<typeof Schemas.MonthlyPenaltyTotalsSchema>;
 export type CloseResponse = z.infer<typeof Schemas.CloseResponseSchema>;
 export type MonthCloseCandidateResponse = z.infer<typeof Schemas.MonthCloseCandidateResponseSchema>;
 

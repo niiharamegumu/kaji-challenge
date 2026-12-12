@@ -5,6 +5,8 @@ import { createDatabase } from "../../src/server/infrastructure/database";
 import { user } from "../../src/server/infrastructure/auth-schema";
 import { tasks } from "../../src/server/infrastructure/schema";
 import { provisionUser } from "../../src/server/application/provision-user";
+import { executeOperation } from "../../src/server/application/operations";
+import { operationSchema, responseSchemas } from "../../src/contracts/operations";
 import { addDays, midnightJST } from "../../src/server/domain/dates";
 import { requiredForWeek } from "../../src/server/domain/task-requirements";
 
@@ -16,11 +18,19 @@ const created = "2015-01-01T00:00:00.000Z";
 const week = "2026-09-28";
 
 function observedDatabase() {
+  const statements: string[] = [];
+  let batchReads = 0;
   let query = "";
   let parameters: unknown[] = [];
   const database = createDatabase(
     new Proxy(c.binding, {
       get(target, property) {
+        if (property === "batch")
+          return async (batch: D1PreparedStatement[]) => {
+            const results = await target.batch(batch);
+            batchReads = results.reduce((sum, result) => sum + result.meta.rows_read, 0);
+            return results;
+          };
         if (property === "prepare")
           return (statement: string) => {
             const prepared = target.prepare(statement);
@@ -28,6 +38,7 @@ function observedDatabase() {
               get(statementTarget, key) {
                 if (key === "bind")
                   return (...values: unknown[]) => {
+                    statements.push(statement);
                     query = statement;
                     parameters = values;
                     return statementTarget.bind(...values);
@@ -42,7 +53,12 @@ function observedDatabase() {
       },
     }),
   );
-  return { ...database, statement: () => ({ query, parameters }) };
+  return {
+    ...database,
+    statements,
+    statement: () => ({ query, parameters }),
+    batchReads: () => batchReads,
+  };
 }
 
 beforeAll(async () => {
@@ -174,4 +190,142 @@ it("materializes reorder ranks once and uses an indexed join for a large list", 
     }),
   ).rejects.toMatchObject({ status: 409 });
   expect(await dailyTaskOrder()).toEqual([...ids].reverse());
+});
+
+it("saves or clears 500 daily completions with a fixed number of statements", async () => {
+  const ids = Array.from({ length: 500 }, (_, i) => `bulk-${i}`);
+  await c.db.run(sql`INSERT INTO tasks
+    (id,team_id,title,type,penalty_points,required_completions_per_week,sort_key,created_at,updated_at)
+    SELECT value,${teamId},value,'daily',0,1,key+1,${created},${created}
+    FROM json_each(${JSON.stringify(ids)})`);
+  const targetDate = "2026-10-03";
+  const context = { userId, now: new Date("2026-10-02T15:00:00Z"), vapidPublicKey: "" };
+  const observed = observedDatabase();
+  const run = async (action: string) => {
+    observed.statements.length = 0;
+    const input = operationSchema.parse({
+      operation: "postDailyTaskCompletions",
+      body: { action, taskIds: ids, targetDate },
+    });
+    const result = await executeOperation(observed.repository, input, context);
+    expect(responseSchemas.postDailyTaskCompletions.parse(result.data)).toEqual({
+      skippedTaskIds: [],
+    });
+    expect(result.changedTeams).toEqual([teamId]);
+    // Membership resolution, write, eligible IDs, final access check.
+    expect(observed.statements).toHaveLength(4);
+    return c.repository.ListTaskCompletionDailyByTeamAndDate({
+      TeamID: teamId,
+      TargetDate: targetDate,
+    });
+  };
+  expect(await run("complete")).toHaveLength(ids.length);
+  expect(await run("incomplete")).toHaveLength(0);
+});
+
+it("reads penalty totals without querying tasks or completion history", async () => {
+  const observed = observedDatabase();
+  const context = { userId, now: new Date("2026-10-05T00:00:00Z"), vapidPublicKey: "" };
+  const month = "2026-09";
+  const input = operationSchema.parse({ operation: "getMonthlyPenaltyTotals", params: { month } });
+  const result = await executeOperation(observed.repository, input, context);
+  expect(result.changedTeams).toEqual([]);
+  expect(result.data).not.toHaveProperty("taskStatusByDate");
+  expect(observed.statements.join(" ")).not.toMatch(
+    /\btasks\b|task_completion|task_weekly_requirements/i,
+  );
+  const full = await executeOperation(
+    c.repository,
+    { operation: "getPenaltySummaryMonthly", params: { month } },
+    context,
+  );
+  expect(responseSchemas.getMonthlyPenaltyTotals.parse(full.data)).toEqual(result.data);
+});
+
+it("keeps unrelated history out of lists and scans task lifetimes once for close candidates", async () => {
+  const id = "history-member";
+  await c.db.insert(user).values({ id, name: "History", email: "history@example.com" });
+  await provisionUser(c.repository, id, new Date(created));
+  const team = (await c.repository.ListMembershipsByUserID(id))[0].TeamID;
+  const observed = observedDatabase();
+  const repo = observed.repository.forMember(team, id);
+  const history = Array.from({ length: 1000 }, (_, i) => `history-${i}`);
+  await c.db.run(sql`INSERT INTO tasks
+    (id,team_id,title,type,penalty_points,required_completions_per_week,sort_key,created_at,updated_at,deleted_at)
+    SELECT value,${team},value,'daily',1,1,key+1,${created},${created},'2015-01-31T14:59:59.999Z'
+    FROM json_each(${JSON.stringify(history)})`);
+  await c.db.run(sql`INSERT INTO penalty_rules (id,team_id,name,threshold,created_at,updated_at)
+    SELECT value,${teamId},value,key+1,${created},${created} FROM json_each(${JSON.stringify(history)})`);
+  const readVolume = async () => {
+    const { query, parameters } = observed.statement();
+    return (
+      await c.binding
+        .prepare(query)
+        .bind(...parameters)
+        .all()
+    ).meta.rows_read;
+  };
+  expect(await repo.ListPenaltyRulesByTeamID(team)).toEqual([]);
+  expect(await readVolume()).toBeLessThan(history.length);
+  expect(await repo.ListTasksByTeamID(team)).toEqual([]);
+  expect(await readVolume()).toBeLessThan(history.length);
+  expect(
+    await repo.ListTasksForMonthlyStatusByTeam({
+      TeamID: team,
+      DeletedAt: midnightJST("2026-09-01"),
+      CreatedAt: midnightJST("2026-10-01"),
+    }),
+  ).toEqual([]);
+  expect(await readVolume()).toBeLessThan(history.length);
+
+  const candidate = () =>
+    repo.FindOldestMonthCloseCandidate({ TeamID: team, CurrentMonthStart: "2026-10-01" });
+  expect(await candidate()).toEqual({ MonthStart: "2015-01-01", PendingMonthCount: 1 });
+  // 141 months with a long gap. Re-scanning the 1,000 tasks for each month would exceed 140k reads.
+  expect(await readVolume()).toBeLessThan(history.length * 10);
+  await c.db.run(sql`INSERT INTO monthly_penalty_summaries VALUES (${team},'2015-01-01',0,0,1)`);
+  await expect(candidate()).rejects.toMatchObject({ status: 404 });
+  await c.db.run(sql`INSERT INTO tasks
+    (id,team_id,title,type,penalty_points,required_completions_per_week,sort_key,created_at,updated_at,deleted_at)
+    VALUES
+      ('long',${team},'Long','daily',1,1,1,${midnightJST("2026-03-01")},${created},${midnightJST("2026-06-01")}),
+      ('short',${team},'Short','daily',1,1,2,${midnightJST("2026-04-01")},${created},${midnightJST("2026-04-02")}),
+      ('live',${team},'Live','daily',1,1,3,${midnightJST("2026-08-01")},${created},NULL)`);
+  // March through June inclusive, July gap, August and September.
+  expect(await candidate()).toEqual({ MonthStart: "2026-03-01", PendingMonthCount: 6 });
+  await repo.RecalculateMonth({ teamId: team, month: "2026-05", ensureCoverage: true });
+  expect(observed.batchReads()).toBeLessThan(history.length);
+  // Deletion exactly at the end of May still includes the final daily penalty.
+  expect(
+    await repo.GetMonthlyPenaltySummary({ TeamID: team, MonthStart: "2026-05-01" }),
+  ).toMatchObject({ DailyPenaltyTotal: 31, WeeklyPenaltyTotal: 0 });
+});
+
+it("prepends tasks without shifting existing keys until the first key is exhausted", async () => {
+  const repo = c.repository.forMember(teamId, userId);
+  const add = (id: string) =>
+    repo.CreateTask({
+      ID: id,
+      TeamID: teamId,
+      Title: id,
+      Notes: null,
+      Type: "weekly",
+      PenaltyPoints: 1,
+      AssigneeUserID: "",
+      RequiredCompletionsPerWeek: 1,
+      SortKey: 100,
+      CreatedAt: created,
+      UpdatedAt: created,
+    });
+  const original = (await repo.GetTaskByID(taskId)).SortKey;
+  await add("prepend-a");
+  expect((await repo.GetTaskByID(taskId)).SortKey).toBe(original);
+  await c.db.run(sql`UPDATE tasks SET sort_key=1 WHERE id='prepend-a'`);
+  await add("prepend-b");
+  const shifted = (await repo.GetTaskByID(taskId)).SortKey;
+  expect(shifted).toBeGreaterThan(original);
+  await add("prepend-c");
+  expect((await repo.GetTaskByID(taskId)).SortKey).toBe(shifted);
+  const ordered = (await repo.ListTasksByTeamID(teamId)).filter((task) => task.Type === "weekly");
+  expect(ordered.map((task) => task.ID)).toEqual(["prepend-c", "prepend-b", "prepend-a", taskId]);
 });

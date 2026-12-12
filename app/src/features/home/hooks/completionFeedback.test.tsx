@@ -17,10 +17,11 @@ import { dateStringInJST } from "../../../shared/utils/dates";
 import { previousMonthKey } from "../utils/month";
 import { useHomePageQueries, useToggleCompletionMutation } from "./useHomeQueries";
 
-const api = vi.hoisted(() => ({ save: vi.fn(), load: vi.fn() }));
+const api = vi.hoisted(() => ({ save: vi.fn(), bulk: vi.fn(), load: vi.fn() }));
 vi.mock("../../../lib/api/operations", async (original) => ({
   ...(await original<object>()),
   postTaskCompletion: api.save,
+  postDailyTaskCompletions: api.bulk,
   getTaskOverview: api.load,
 }));
 
@@ -99,7 +100,7 @@ function setup(home = fixture()) {
   client.setQueryData(queryKeys.home, home);
   client.setQueryData([...queryKeys.rules, "withDeleted"], []);
   client.setQueryData(
-    [...queryKeys.monthlySummary, previousMonthKey(dateStringInJST().slice(0, 7))],
+    [...queryKeys.monthlySummary, previousMonthKey(dateStringInJST().slice(0, 7)), "totals"],
     {
       totalPenalty: 0,
     },
@@ -116,6 +117,7 @@ function setup(home = fixture()) {
 }
 beforeEach(() => {
   api.save.mockReset();
+  api.bulk.mockReset().mockResolvedValue({ data: { skippedTaskIds: [] } });
   api.load.mockReset().mockReturnValue(new Promise(() => {}));
 });
 
@@ -148,14 +150,16 @@ it("bulk completes only unfinished daily tasks and then clears all daily complet
   const home = fixture();
   const other = { userId: "other", effectiveName: "別の人" };
   home.dailyTasks[0] = { ...home.dailyTasks[0], completedToday: true, completedBy: other };
-  api.save.mockImplementation((_id, body) =>
-    Promise.resolve({ data: { completed: body.action === "complete", weeklyCompletedCount: 0 } }),
-  );
   const { client, user } = setup(home);
   await user.click(screen.getByRole("button", { name: "一括切り替え" }));
   await waitFor(() => expect(client.isMutating()).toBe(0));
-  expect(api.save).toHaveBeenCalledTimes(1);
-  expect(api.save).toHaveBeenCalledWith("B", { targetDate: home.today, action: "complete" });
+  expect(api.save).not.toHaveBeenCalled();
+  expect(api.bulk).toHaveBeenCalledOnce();
+  expect(api.bulk).toHaveBeenCalledWith({
+    taskIds: ["B"],
+    targetDate: home.today,
+    action: "complete",
+  });
   expect(screen.getByRole("button", { name: "A:完了" })).toBeVisible();
   expect(screen.getByRole("button", { name: "B:完了" })).toBeVisible();
   const saved = client.getQueryData<TaskOverviewResponse>(queryKeys.home)!;
@@ -163,12 +167,11 @@ it("bulk completes only unfinished daily tasks and then clears all daily complet
   expect(saved.dailyTasks[1].completedBy).toEqual(actor);
   expect(saved.weeklyTasks).toEqual(home.weeklyTasks);
 
-  api.save.mockClear();
+  api.bulk.mockClear();
   await user.click(screen.getByRole("button", { name: "一括切り替え" }));
   await waitFor(() => expect(client.isMutating()).toBe(0));
-  expect(api.save.mock.calls).toEqual([
-    ["A", { targetDate: home.today, action: "incomplete" }],
-    ["B", { targetDate: home.today, action: "incomplete" }],
+  expect(api.bulk.mock.calls).toEqual([
+    [{ taskIds: ["A", "B"], targetDate: home.today, action: "incomplete" }],
   ]);
   expect(screen.getByRole("button", { name: "A:未完了" })).toBeVisible();
   expect(screen.getByRole("button", { name: "B:未完了" })).toBeVisible();
@@ -180,9 +183,8 @@ it("bulk completes only unfinished daily tasks and then clears all daily complet
 });
 
 it("previews bulk completion, blocks duplicate taps before rendering, and retries only failed tasks", async () => {
-  const a = deferred<{ data: { completed: boolean } }>();
-  const b = deferred<{ data: { completed: boolean } }>();
-  api.save.mockImplementation((id: string) => (id === "A" ? a.promise : b.promise));
+  const saved = deferred<{ data: { skippedTaskIds: string[] } }>();
+  api.bulk.mockReturnValueOnce(saved.promise);
   const { client, status, user } = setup();
   const button = screen.getByRole("button", { name: "一括切り替え" });
   act(() => {
@@ -190,24 +192,50 @@ it("previews bulk completion, blocks duplicate taps before rendering, and retrie
     fireEvent.click(button);
     fireEvent.click(screen.getByRole("button", { name: "A:未完了" }));
   });
-  await waitFor(() => expect(api.save).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(api.bulk).toHaveBeenCalledOnce());
   expect(await screen.findByRole("button", { name: "A:完了" })).toBeVisible();
   expect(screen.getByRole("button", { name: "B:完了" })).toBeVisible();
-  await act(async () => a.resolve({ data: { completed: true } }));
   await user.click(button);
-  expect(api.save).toHaveBeenCalledTimes(2);
-  await act(async () => b.reject(new Error("offline")));
+  expect(api.bulk).toHaveBeenCalledOnce();
+  expect(api.save).not.toHaveBeenCalled();
+  await act(async () => saved.resolve({ data: { skippedTaskIds: ["B"] } }));
   await waitFor(() => expect(client.isMutating()).toBe(0));
   expect(screen.getByRole("button", { name: "A:完了" })).toBeVisible();
   expect(screen.getByRole("button", { name: "B:未完了" })).toBeVisible();
   expect(status).toHaveBeenCalledWith(expect.stringContaining("更新失敗"));
 
-  api.save.mockClear().mockResolvedValue({ data: { completed: true } });
+  api.bulk.mockClear();
   await user.click(button);
   await waitFor(() => expect(client.isMutating()).toBe(0));
-  expect(api.save.mock.calls).toEqual([
-    ["B", { targetDate: dateStringInJST(), action: "complete" }],
+  expect(api.bulk.mock.calls).toEqual([
+    [{ taskIds: ["B"], targetDate: dateStringInJST(), action: "complete" }],
   ]);
+});
+
+it("sends one request for a large daily list and restores it on network failure", async () => {
+  const home = fixture();
+  const ids = Array.from({ length: 200 }, (_, index) => `task-${index}`);
+  home.dailyTasks = ids.map((id) => ({
+    task: { ...home.dailyTasks[0].task, id },
+    completedToday: false,
+  }));
+  const saved = deferred<never>();
+  api.bulk.mockReturnValueOnce(saved.promise);
+  const { client, status, user } = setup(home);
+  await user.click(screen.getByRole("button", { name: "一括切り替え" }));
+  expect(await screen.findByText("task-199:完了")).toBeVisible();
+  expect(api.bulk).toHaveBeenCalledOnce();
+  expect(api.bulk).toHaveBeenCalledWith({
+    taskIds: ids,
+    targetDate: home.today,
+    action: "complete",
+  });
+  expect(api.save).not.toHaveBeenCalled();
+  await act(async () => saved.reject(new Error("offline")));
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  expect(screen.getByText("task-199:未完了")).toBeVisible();
+  expect(status).toHaveBeenCalledWith(expect.stringContaining("更新失敗"));
+  expect(api.bulk).toHaveBeenCalledOnce();
 });
 
 it("does not start a bulk change during an individual daily save", async () => {
@@ -217,6 +245,7 @@ it("does not start a bulk change during an individual daily save", async () => {
   await user.click(screen.getByRole("button", { name: "A:未完了" }));
   await user.click(screen.getByRole("button", { name: "一括切り替え" }));
   expect(api.save).toHaveBeenCalledTimes(1);
+  expect(api.bulk).not.toHaveBeenCalled();
   await act(async () => saved.reject(new Error("offline")));
 });
 
@@ -224,23 +253,23 @@ it("does not save when the daily list is empty", async () => {
   const { user } = setup({ ...fixture(), dailyTasks: [] });
   await user.click(screen.getByRole("button", { name: "一括切り替え" }));
   expect(api.save).not.toHaveBeenCalled();
+  expect(api.bulk).not.toHaveBeenCalled();
 });
 
 it("refreshes a previous day's task overview before allowing a bulk update", async () => {
   const { client, status, user } = setup({ ...fixture(), today: "2000-01-01" });
   const button = screen.getByRole("button", { name: "一括切り替え" });
-  api.save.mockResolvedValue({ data: { completed: true } });
   await user.click(button);
   expect(api.save).not.toHaveBeenCalled();
+  expect(api.bulk).not.toHaveBeenCalled();
   expect(status).toHaveBeenCalledWith(expect.stringContaining("日付が変わりました"));
   await waitFor(() => expect(api.load).toHaveBeenCalledTimes(1));
 
   act(() => client.setQueryData(queryKeys.home, fixture()));
   await user.click(button);
   await waitFor(() => expect(client.isMutating()).toBe(0));
-  expect(api.save.mock.calls).toEqual([
-    ["A", { targetDate: dateStringInJST(), action: "complete" }],
-    ["B", { targetDate: dateStringInJST(), action: "complete" }],
+  expect(api.bulk.mock.calls).toEqual([
+    [{ taskIds: ["A", "B"], targetDate: dateStringInJST(), action: "complete" }],
   ]);
 });
 
@@ -406,7 +435,7 @@ it("applies many pending completions with one traversal of the saved task list",
   });
   client.setQueryData(queryKeys.home, home);
   client.setQueryData([...queryKeys.rules, "withDeleted"], []);
-  client.setQueryData([...queryKeys.monthlySummary, previousMonthKey(home.month)], {
+  client.setQueryData([...queryKeys.monthlySummary, previousMonthKey(home.month), "totals"], {
     totalPenalty: 0,
   });
   for (let index = 0; index < taskCount; index++) {

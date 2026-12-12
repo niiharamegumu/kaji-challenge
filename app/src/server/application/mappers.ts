@@ -1,12 +1,10 @@
 import type * as P from "./ports";
 import type * as M from "../../contracts/models";
 import { invariant } from "../domain/errors";
-import { weekStart } from "../domain/dates";
 import { requiredForWeek } from "../domain/task-requirements";
 
-export function task(r: P.GetTaskByIDRow, today: string): M.Task {
+export function task(r: P.GetTaskByIDRow, week: string): M.Task {
   invariant(r.Type === "daily" || r.Type === "weekly", "invalid task type");
-  const week = weekStart(today);
   const required = requiredForWeek(r, week);
   const scheduled = r.WeeklyRequirements?.filter((entry) => entry.effectiveWeek > week).sort(
     (a, b) => a.effectiveWeek.localeCompare(b.effectiveWeek),

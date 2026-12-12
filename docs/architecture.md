@@ -66,11 +66,17 @@ API応答の実行時検証は共通clientの出力schemaで行う。feature hoo
 
 ## D1の更新
 
+ホームの前月ペナルティは `getMonthlyPenaltyTotals` で合計と発動ルールを取得する。サマリーの `getPenaltySummaryMonthly` は同じ集計処理に日別・週別の明細を加える。ホームのキャッシュキーは月別キーの末尾に `totals` を付け、明細キャッシュと分離したまま同じ月の無効化を受ける。
+
+ホームの日間一括操作は変更対象のIDと当日の希望状態を `postDailyTaskCompletions` で一度に送る。JSTの当日以外は409で拒否する。対象チームで当日有効な日間タスクの更新と対象IDの取得は同じD1 batchで行う。すでに完了したタスクの完了者は上書きしない。対象外のIDは `skippedTaskIds` で返し、画面は成功した項目だけを反映する。通信失敗時は一括操作の楽観表示を戻して再取得する。個別操作・過去修正・週次は従来の `postTaskCompletion` を使う。
+
 認証・業務・Pushは `infrastructure/database.ts` で作るDrizzle D1 handleを使用する。業務テーブルは `schema.ts`、認証は `auth-schema.ts`。通常のCRUDはquery builder、集計・条件付きINSERTにはパラメーター化した `sql` を使用する。
 
 D1は対話的transactionを提供しない。複合操作は `repository.ts` の用途別コマンドが `db.batch()` で原子的に実行する。チーム移動・初期登録・担当解除・owner引継ぎは1つのbatch。完了回数はDBのCOUNTを条件に更新し、締め・過去の修正は `summary-statements.ts` の集計queryを同じbatchへ含める。batch内のSQL失敗は全体をrollbackする。認可や回数など変化する条件もSQLで検査し、外部通信はbatchへ含めない。read-modify-writeをJavaScriptで疑似transactionにしない。
 
 家事の並べ替えは要求IDをMATERIALIZED CTEで一度展開し、索引付きの結合で順序を更新する。各行からJSON配列全体を検索しない。保存時点の対象件数・ID集合・所属の検査は同じUPDATE内で行う。
+
+家事追加時は同じチーム・種類の有効な家事の最小 `sort_key` の直前に採番する。最小値が1のときだけ全件を後ろへ移して先頭の空きを確保する。最小値の確認と先頭への追加は同じbatch内で行う。並べ替え後も同じ規則を適用する。
 
 定期締めの追いつき処理は期間順に保存し、保存済みの変更があるチームへ最後に1回通知する。後続期間の失敗時も、それ以前に保存した変更を通知する。Pushは購読ごとのclaim・送信・完了記録を最大4件で並行実行し、失敗は購読単位で集計する。
 

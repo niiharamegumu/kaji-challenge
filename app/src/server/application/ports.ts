@@ -17,6 +17,7 @@ export interface ListTaskCompletionDailyByMonthAndTeamRow {
 export interface ListTaskCompletionDailyByTeamAndDateParams {
   TeamID: string;
   TargetDate: string;
+  ActiveOnly?: boolean;
 }
 
 export interface ListTaskCompletionDailyByTeamAndDateRow {
@@ -54,6 +55,7 @@ export interface ListTaskCompletionWeeklySlotsByMonthAndTeamRow {
 export interface ListTaskCompletionWeeklySlotsByTeamAndWeekParams {
   TeamID: string;
   WeekStart: string;
+  ActiveOnly?: boolean;
 }
 
 export interface ListTaskCompletionWeeklySlotsByTeamAndWeekRow {
@@ -442,6 +444,16 @@ export interface SetCompletionParams {
   ensureCoverage: boolean;
 }
 
+export interface SetDailyCompletionsParams {
+  teamId: string;
+  userId: string;
+  taskIds: string[];
+  targetDate: string;
+  action: "complete" | "incomplete";
+  cutoff: string;
+  now: string;
+}
+
 export interface RecalculateMonthParams {
   teamId: string;
   month: string;
@@ -459,6 +471,7 @@ export interface Repository {
   ReplaceInvite(arg: CreateInviteCodeParams, userId: string): Promise<void>;
   Reorder(arg: ReorderParams): Promise<void>;
   SetCompletion(arg: SetCompletionParams): Promise<number>;
+  SetDailyCompletions(arg: SetDailyCompletionsParams): Promise<string[]>;
   ClosePeriod(teamId: string, scope: "day" | "week", date: string): Promise<boolean>;
   RecalculateMonth(arg: RecalculateMonthParams): Promise<void>;
   ListTaskCompletionDailyByMonthAndTeam(

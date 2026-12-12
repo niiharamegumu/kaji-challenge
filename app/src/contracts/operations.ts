@@ -161,6 +161,17 @@ export const TaskCompletionRequestSchema = z.object({
   targetDate: dateKeySchema,
   action: z.enum(["complete", "incomplete", "increment", "decrement"]),
 });
+export const DailyTaskCompletionsRequestSchema = z.object({
+  targetDate: dateKeySchema,
+  action: z.enum(["complete", "incomplete"]),
+  taskIds: z
+    .array(z.string().min(1))
+    .min(1)
+    .refine((ids) => new Set(ids).size === ids.length),
+});
+export const DailyTaskCompletionsResponseSchema = z.object({
+  skippedTaskIds: z.array(z.string()),
+});
 export const TaskCompletionResponseSchema = z.object({
   taskId: z.string(),
   targetDate: dateKeySchema,
@@ -230,7 +241,7 @@ export const MonthlyTaskStatusGroupSchema = z.object({
   date: dateKeySchema,
   items: z.array(MonthlyTaskStatusItemSchema),
 });
-export const MonthlyPenaltySummarySchema = z.object({
+export const MonthlyPenaltyTotalsSchema = z.object({
   month: z.string(),
   teamId: z.string(),
   dailyPenaltyTotal: z.number().int(),
@@ -238,6 +249,8 @@ export const MonthlyPenaltySummarySchema = z.object({
   totalPenalty: z.number().int(),
   isClosed: z.boolean(),
   triggeredPenaltyRuleIds: z.array(z.string()),
+});
+export const MonthlyPenaltySummarySchema = MonthlyPenaltyTotalsSchema.extend({
   taskStatusByDate: z.array(MonthlyTaskStatusGroupSchema),
 });
 export const CloseResponseSchema = z.object({
@@ -344,6 +357,11 @@ export const operationSchema = z.discriminatedUnion("operation", [
     body: TaskCompletionRequestSchema,
   }),
   z.object({
+    operation: z.literal("postDailyTaskCompletions"),
+    params: z.object({}).default({}),
+    body: DailyTaskCompletionsRequestSchema,
+  }),
+  z.object({
     operation: z.literal("listReminders"),
     params: z
       .object({
@@ -396,6 +414,10 @@ export const operationSchema = z.discriminatedUnion("operation", [
     params: z.object({}).default({}),
   }),
   z.object({
+    operation: z.literal("getMonthlyPenaltyTotals"),
+    params: z.object({ month: summaryMonthSchema }),
+  }),
+  z.object({
     operation: z.literal("getPenaltySummaryMonthly"),
     params: z
       .object({
@@ -432,6 +454,7 @@ export const responseSchemas = {
   patchTask: TaskSchema,
   deleteTask: z.object({}),
   postTaskCompletion: TaskCompletionResponseSchema,
+  postDailyTaskCompletions: DailyTaskCompletionsResponseSchema,
   listReminders: ReminderCalendarResponseSchema,
   postReminder: ReminderSchema,
   listReminderDefinitions: ReminderListResponseSchema,
@@ -442,6 +465,7 @@ export const responseSchemas = {
   patchPenaltyRule: PenaltyRuleSchema,
   deletePenaltyRule: z.object({}),
   getTaskOverview: TaskOverviewResponseSchema,
+  getMonthlyPenaltyTotals: MonthlyPenaltyTotalsSchema,
   getPenaltySummaryMonthly: MonthlyPenaltySummarySchema,
   getMonthCloseCandidate: MonthCloseCandidateResponseSchema,
   postMonthClose: CloseResponseSchema,

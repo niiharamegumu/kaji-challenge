@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
 import { createTestDatabase } from "../helpers/d1";
 import { provisionUser } from "../../src/server/application/provision-user";
+import { executeOperation } from "../../src/server/application/operations";
+import { responseSchemas } from "../../src/contracts/operations";
 import { monthlySummary, overview } from "../../src/server/application/summary";
 import { user } from "../../src/server/infrastructure/auth-schema";
 import {
@@ -108,4 +111,82 @@ it("keeps monthly task/date groups isolated and assigns crossing weeks to their 
   expect(
     result.taskStatusByDate.flatMap((group) => group.items).some((item) => item.taskId === "other"),
   ).toBe(false);
+});
+
+it("preserves open and closed penalty rules when loading totals alone", async () => {
+  const { db, repository } = connection;
+  const context = { userId: "member", now, vapidPublicKey: "" };
+  const params = { month: "2026-08" };
+  await db.run(sql`INSERT INTO penalty_rules(id,team_id,name,threshold,created_at,updated_at)
+    VALUES ('rule',${teamId},'Triggered',1,${createdAt},${createdAt})`);
+  for (const closeMonth of [false, true]) {
+    await repository.RecalculateMonth({
+      teamId,
+      month: params.month,
+      ensureCoverage: true,
+      closeMonth,
+    });
+    if (closeMonth)
+      await db.run(sql`UPDATE penalty_rules SET deleted_at=${createdAt} WHERE id='rule'`);
+    const result = await executeOperation(
+      repository,
+      { operation: "getMonthlyPenaltyTotals", params },
+      context,
+    );
+    const totals = responseSchemas.getMonthlyPenaltyTotals.parse(result.data);
+    expect(totals).toMatchObject({ isClosed: closeMonth, triggeredPenaltyRuleIds: ["rule"] });
+    expect(totals.totalPenalty).toBeGreaterThan(0);
+    expect(responseSchemas.getPenaltySummaryMonthly.safeParse(result.data).success).toBe(false);
+    expect(await monthlySummary(repository, teamId, params.month, now)).toMatchObject(totals);
+  }
+});
+
+it("only changes requested effective daily tasks and keeps the original actor on conflict", async () => {
+  const { db, repository } = connection;
+  const targetDate = "2026-10-01";
+  const context = { userId: "member", now: new Date("2026-09-30T15:00:00Z"), vapidPublicKey: "" };
+  await db.insert(tasks).values(
+    ["deleted", "future", "untouched"].map((id) => ({
+      id,
+      team_id: teamId,
+      title: id,
+      type: "daily",
+      penalty_points: 1,
+      required_completions_per_week: 1,
+      sort_key: 300,
+      created_at: id === "future" ? "2026-10-01T15:00:00.000Z" : createdAt,
+      deleted_at: id === "deleted" ? "2026-10-01T14:59:59.999Z" : null,
+      updated_at: createdAt,
+    })),
+  );
+  await db.insert(taskCompletionDaily).values({
+    task_id: "daily-b",
+    target_date: targetDate,
+    completed_by_user_id: null,
+    created_at: createdAt,
+  });
+  const skippedTaskIds = ["weekly-a", "other", "deleted", "future", "missing"];
+  const run = (action: "complete" | "incomplete", date = targetDate) =>
+    executeOperation(
+      repository,
+      {
+        operation: "postDailyTaskCompletions",
+        params: {},
+        body: { targetDate: date, action, taskIds: ["daily-a", "daily-b", ...skippedTaskIds] },
+      },
+      context,
+    );
+  for (const date of ["2026-09-30", "2026-10-02"]) {
+    await expect(run("complete", date)).rejects.toMatchObject({ status: 409 });
+  }
+  const records = () =>
+    db.all(sql`SELECT task_id,completed_by_user_id FROM task_completion_daily
+    WHERE target_date=${targetDate} ORDER BY task_id`);
+  expect((await run("complete")).data).toEqual({ skippedTaskIds });
+  expect(await records()).toEqual([
+    { task_id: "daily-a", completed_by_user_id: "member" },
+    { task_id: "daily-b", completed_by_user_id: null },
+  ]);
+  expect((await run("incomplete")).data).toEqual({ skippedTaskIds });
+  expect(await records()).toEqual([]);
 });

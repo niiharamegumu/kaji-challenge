@@ -567,9 +567,17 @@ test(
     expect((await individualSaved).ok()).toBe(true);
     await expect(cards.first()).toHaveAttribute("aria-busy", "false");
     const bulk = dailyPanel.getByRole("button", { name: "すべて完了", exact: true });
+    const waitForBulkSave = () =>
+      page.waitForResponse(
+        (response) =>
+          response.url().includes("/_serverFn/") &&
+          (response.request().postData()?.includes("postDailyTaskCompletions") ?? false),
+      );
     await expect(bulk).toBeEnabled();
     await bulk.focus();
+    const completed = waitForBulkSave();
     await page.keyboard.press("Enter");
+    expect((await completed).ok()).toBe(true);
     const undo = dailyPanel.getByRole("button", { name: "すべて未完了", exact: true });
     await expect(undo).toBeEnabled();
     await expect(undo).toBeFocused();
@@ -583,7 +591,9 @@ test(
       fullPage: true,
     });
 
+    const cleared = waitForBulkSave();
     await undo.click();
+    expect((await cleared).ok()).toBe(true);
     const complete = dailyPanel.getByRole("button", { name: "すべて完了", exact: true });
     await expect(complete).toBeEnabled();
     await page.reload();
