@@ -6,15 +6,10 @@ import { queryKeys } from "../../../shared/query/queryKeys";
 import { usePushNotifications } from "./usePushNotifications";
 
 const mocks = vi.hoisted(() => ({
-  wait: vi.fn(),
-  ensure: vi.fn(),
+  ready: vi.fn(),
   get: vi.fn(),
   post: vi.fn(),
   remove: vi.fn(),
-}));
-vi.mock("../../../app/pwa-register", () => ({
-  waitForPWARegistration: mocks.wait,
-  ensureLatestPWARegistration: mocks.ensure,
 }));
 vi.mock("../../../lib/api/operations", () => ({
   getPushSubscriptionsMe: mocks.get,
@@ -56,6 +51,14 @@ function mount() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubGlobal("navigator", {
+    userAgent: "test",
+    serviceWorker: {
+      get ready() {
+        return mocks.ready();
+      },
+    },
+  });
   mocks.get.mockResolvedValue({ data });
   mocks.post.mockResolvedValue({ data: {} });
   vi.stubGlobal("Notification", {
@@ -79,12 +82,12 @@ it.each(["permission", "registration", "lookup", "subscribe"] as const)(
         subscribe: vi.fn().mockResolvedValue(subscription),
       },
     };
-    mocks.ensure.mockResolvedValue(registration);
+    mocks.ready.mockResolvedValue(registration);
     const step =
       stage === "permission"
         ? vi.mocked(Notification.requestPermission)
         : stage === "registration"
-          ? mocks.ensure
+          ? mocks.ready
           : stage === "lookup"
             ? registration.pushManager.getSubscription
             : registration.pushManager.subscribe;
@@ -111,7 +114,7 @@ it.each(["permission", "registration", "lookup", "subscribe"] as const)(
 it("keeps a pending permission flow working while mounted", async () => {
   const pending = deferred<NotificationPermission>();
   vi.mocked(Notification.requestPermission).mockReturnValueOnce(pending.promise);
-  mocks.ensure.mockResolvedValue({
+  mocks.ready.mockResolvedValue({
     pushManager: {
       getSubscription: vi
         .fn()
@@ -134,9 +137,32 @@ it("keeps a pending permission flow working while mounted", async () => {
   hook.client.clear();
 });
 
+it("subscribes with the active registration while an update is waiting", async () => {
+  const subscription = { endpoint: "https://push.example.test/new" };
+  const waiting = { postMessage: vi.fn() };
+  const registration = {
+    active: {},
+    waiting,
+    update: vi.fn(),
+    pushManager: {
+      getSubscription: vi.fn().mockResolvedValue(null),
+      subscribe: vi.fn().mockResolvedValue(subscription),
+    },
+  };
+  mocks.ready.mockResolvedValue(registration);
+  const hook = mount();
+  await act(() => hook.result.current.enableCurrentDevice());
+  expect(registration.pushManager.subscribe).toHaveBeenCalledOnce();
+  expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining(subscription));
+  expect(registration.update).not.toHaveBeenCalled();
+  expect(waiting.postMessage).not.toHaveBeenCalled();
+  hook.unmount();
+  hook.client.clear();
+});
+
 it("reports a rejected initial browser subscription read without an unhandled rejection", async () => {
   vi.stubGlobal("Notification", { permission: "granted" });
-  mocks.wait.mockResolvedValue({
+  mocks.ready.mockResolvedValue({
     pushManager: { getSubscription: vi.fn().mockRejectedValue(new Error("unavailable")) },
   });
   const hook = mount();
