@@ -23,9 +23,7 @@ const actionId = (target: Omit<PastTaskUpdate, "action">) =>
 const isStateChange = (change: PastTaskUpdate) =>
   change.action === "complete" || change.action === "incomplete";
 const completedCount = (item: MonthlyTaskStatusItem) =>
-  item.completed
-    ? item.completionSlots.length
-    : item.completionSlots.filter((slot) => slot.actor != null).length;
+  item.completionSlots.filter((slot) => slot.completed).length;
 
 function applyItemChange(item: MonthlyTaskStatusItem, change: CompletionChange) {
   const required = item.completionSlots.length;
@@ -39,10 +37,10 @@ function applyItemChange(item: MonthlyTaskStatusItem, change: CompletionChange) 
       );
   let slotsChanged = false;
   const completionSlots = item.completionSlots.map((slot) => {
-    const actor = slot.slot <= count ? (slot.actor ?? change.actor) : null;
-    if (actor === slot.actor) return slot;
+    const completed = slot.slot <= count;
+    if (completed === slot.completed) return slot;
     slotsChanged = true;
-    return { ...slot, actor };
+    return { ...slot, completed, actor: completed ? change.actor : null };
   });
   const completed = count >= required;
   return completed === item.completed && !slotsChanged
