@@ -185,6 +185,7 @@ export const TaskCompletionActorSchema = z.object({
 });
 export const TaskCompletionSlotSchema = z.object({
   slot: z.number().int(),
+  completed: z.boolean(),
   actor: TaskCompletionActorSchema.nullable().optional(),
 });
 export const PenaltyRuleSchema = z.object({
