@@ -59,7 +59,7 @@
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@babel/core": "^8.1.5",
-    "@cloudflare/vite-plugin": "1.64.0",
+    "@cloudflare/vite-plugin": "1.72.4",
     "@cloudflare/workers-types": "5.20261223.1",
     "@effect/platform-bun": "4.2.2",
     "@effect/platform-node": "4.2.2",
@@ -87,11 +87,11 @@
     "react-doctor": "0.9.23",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.6.0",
-    "vite-plus": "1.6.0",
-    "vitest": "5.1.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0",
+    "vitest": "5.1.2",
     "workbox-build": "7.4.1",
-    "wrangler": "^4.151.0"
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "@effect/platform-node-shared": "4.2.2",
@@ -99,19 +99,19 @@
     "glob": "14.0.9",
     "js-yaml": "4.3.3",
     "miniflare": {
-      "undici": "7.30.5"
+      "undici": "8.14.1"
     },
     "minimatch": "11.0.27",
     "serialize-javascript": "^7.1.6",
     "seroval": "1.9.9",
     "sharp": "^0.35.6",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.6.0",
-    "vitest": "5.1.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vitest": "5.1.2",
     "ws": "8.23.4"
   },
   "engines": {
-    "bun": ">=1.4.4",
-    "node": ">=24.22.3 <25"
+    "bun": ">=1.4.5",
+    "node": ">=24.24.0 <25"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.4.5"
 }
