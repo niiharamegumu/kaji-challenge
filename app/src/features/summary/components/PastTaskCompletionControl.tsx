@@ -41,8 +41,8 @@ export function PastTaskCompletionControl({
           disabled={isSaving}
           className="justify-end"
           slots={item.completionSlots}
-          getSlotActionLabel={(slot) => (slot.actor == null ? "1回追加" : "1回取り消す")}
-          onSlotClick={(slot) => update(slot.actor == null ? "increment" : "decrement")}
+          getSlotActionLabel={(slot) => (slot.completed ? "1回取り消す" : "1回追加")}
+          onSlotClick={(slot) => update(slot.completed ? "decrement" : "increment")}
         />
       )}
     </div>
