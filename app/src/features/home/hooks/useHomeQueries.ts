@@ -79,8 +79,9 @@ function applyChanges(
     let completedToday = item.completedToday;
     let completedBy = item.completedBy;
     for (const change of taskChanges) {
+      if (completedToday === change.completed) continue;
       completedToday = change.completed;
-      completedBy = completedToday ? (completedBy ?? change.actor) : null;
+      completedBy = completedToday ? change.actor : null;
     }
     if (completedToday === item.completedToday && completedBy === item.completedBy) return item;
     dailyChanged = true;
@@ -106,10 +107,10 @@ function applyChanges(
           : change.count;
       let slotsChanged = false;
       const nextSlots = completionSlots.map((slot) => {
-        const actor = slot.slot <= weekCompletedCount ? (slot.actor ?? change.actor) : null;
-        if (actor === slot.actor) return slot;
+        const completed = slot.slot <= weekCompletedCount;
+        if (completed === slot.completed) return slot;
         slotsChanged = true;
-        return { ...slot, actor };
+        return { ...slot, completed, actor: completed ? change.actor : null };
       });
       if (slotsChanged) completionSlots = nextSlots;
     }
@@ -133,7 +134,7 @@ function completionChange(
   intent: CompletionIntent,
   actor?: TaskCompletionActor,
 ): CompletionChange | undefined {
-  const common = { taskId: intent.taskId, targetDate: dateStringInJST(), actor };
+  const common = { taskId: intent.taskId, targetDate: home.today, actor };
   const daily = home.dailyTasks.find((item) => item.task.id === intent.taskId);
   if (daily) {
     const completed = !daily.completedToday;
@@ -208,6 +209,7 @@ export function useHomePenalties(month: string) {
 }
 
 export function useToggleCompletionMutation(
+  displayedDate: string,
   setStatus: (message: string) => void,
   actor?: TaskCompletionActor,
 ) {
@@ -253,16 +255,19 @@ export function useToggleCompletionMutation(
     },
   });
 
+  function getCurrentHome() {
+    const home = queryClient.getQueryData<TaskOverviewResponse>(queryKeys.home);
+    if (!home) return;
+    const today = dateStringInJST();
+    if (home.today === today && displayedDate === today) return home;
+    setStatus("日付が変わりました。最新のタスクを確認してからもう一度操作してください。");
+    if (home.today !== today) void queryClient.invalidateQueries({ queryKey: queryKeys.home });
+  }
+
   return {
     toggleAllDaily: () => {
-      const home = queryClient.getQueryData<TaskOverviewResponse>(queryKeys.home);
+      const home = getCurrentHome();
       if (!home || home.dailyTasks.length === 0) return;
-      const targetDate = dateStringInJST();
-      if (home.today !== targetDate) {
-        setStatus("日付が変わりました。最新のタスクを読み込み直しています。");
-        void queryClient.invalidateQueries({ queryKey: queryKeys.home });
-        return;
-      }
       const dailyTaskIds = new Set(home.dailyTasks.map((item) => item.task.id));
       // 再描画前の連打や個別操作との競合も、送信直前のpending確認で防ぐ。
       if (
@@ -283,12 +288,12 @@ export function useToggleCompletionMutation(
       mutation.mutate({
         taskIds,
         action: completed ? "complete" : "incomplete",
-        targetDate,
+        targetDate: home.today,
         actor,
       });
     },
     toggle: (intent: CompletionIntent) => {
-      const home = queryClient.getQueryData<TaskOverviewResponse>(queryKeys.home);
+      const home = getCurrentHome();
       if (!home) return;
       const change = completionChange(home, intent, actor);
       if (!change) return;
