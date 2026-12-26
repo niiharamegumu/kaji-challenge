@@ -163,6 +163,7 @@ type ReadCase = {
 };
 const reads: ReadCase[] = [
   { name: "GetTaskByID", run: (r, f) => r.GetTaskByID(f.daily) },
+  { name: "ListReorderGroup", run: (r, f) => r.ListReorderGroup(f.team, f.daily), denied: [] },
   { name: "ListTasksByTeamID", run: (r, f) => r.ListTasksByTeamID(f.team), denied: [] },
   {
     name: "GetEarliestTaskCreatedAtByTeam",

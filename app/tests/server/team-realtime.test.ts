@@ -88,6 +88,19 @@ it("delivers scoped changes only after authorizing the connection", async () => 
   expect(invalid.close).toHaveBeenCalled();
 });
 
+it("delivers completion IDs and affected months to authorized tabs only", async () => {
+  const valid = new Socket({ userId: "a", sessionId: "a", teamId });
+  const invalid = new Socket({ userId: "unknown", sessionId: "unknown", teamId });
+  const completion = { id: crypto.randomUUID(), month: "2026-10" };
+  await restoreObject(() => [valid, invalid]).notify(["task-completions"], completion);
+  expect(valid.messages.at(-1)).toEqual({
+    type: "team-changed",
+    changes: ["task-completions"],
+    completion,
+  });
+  expect(invalid.messages).toEqual([]);
+});
+
 it("rejects missing attachments without publishing an unverified identity", async () => {
   const invalid = new Socket(null);
   const valid = new Socket({ userId: "a", sessionId: "a", teamId });

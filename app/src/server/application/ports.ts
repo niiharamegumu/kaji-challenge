@@ -499,9 +499,11 @@ export interface Repository {
   DeleteTask(id: string): Promise<void>;
   GetEarliestTaskCreatedAtByTeam(teamID: string): Promise<string>;
   GetTaskByID(id: string, window?: WeeklyRequirementWindow): Promise<GetTaskByIDRow>;
+  ListReorderGroup(teamId: string, firstId: string): Promise<{ ID: string; Type: string }[]>;
   ListTasksByTeamID(
     teamID: string,
     window?: WeeklyRequirementWindow,
+    type?: string,
   ): Promise<ListTasksByTeamIDRow[]>;
   ListTasksEffectiveForCloseByTeamAndType(
     arg: ListTasksEffectiveForCloseByTeamAndTypeParams,

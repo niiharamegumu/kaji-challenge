@@ -5,6 +5,7 @@ import type {
   TaskCompletionActor,
   TaskCompletionRequest,
 } from "../../../lib/api/operations";
+import { requestTeamRefresh } from "../../../shared/query/teamStateRefresh";
 import { queryKeys } from "../../../shared/query/queryKeys";
 import { formatError } from "../../../shared/utils/errors";
 import { updatePastTaskCompletion } from "../api/summaryApi";
@@ -99,11 +100,12 @@ export function usePastTaskCompletion(
   });
   const mutation = useMutation({
     mutationKey,
-    onMutate: () => queryClient.cancelQueries({ queryKey: queryKeys.monthlySummary }),
+    onMutate: (change) =>
+      queryClient.cancelQueries({ queryKey: [...queryKeys.monthlySummary, change.month] }),
     mutationFn: ({ taskId, targetDate, action }: CompletionChange) =>
       updatePastTaskCompletion(taskId, { targetDate, action }),
     onSuccess: async ({ data }, change) => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.monthlySummary });
+      await queryClient.cancelQueries({ queryKey: [...queryKeys.monthlySummary, change.month] });
       // Apply the successful delta, not an absolute weekly count from an older response.
       const saved = isStateChange(change)
         ? { ...change, action: data.completed ? ("complete" as const) : ("incomplete" as const) }
@@ -114,11 +116,8 @@ export function usePastTaskCompletion(
       );
     },
     onError: (error) => setStatus(`更新失敗: ${formatError(error)}`),
-    onSettled: () => {
-      if (queryClient.isMutating({ mutationKey }) === 1) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.monthlySummary });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.home });
-      }
+    onSettled: (_data, _error, change) => {
+      requestTeamRefresh(queryClient, { savedMonth: change.month });
     },
   });
 

@@ -150,6 +150,28 @@ function deferred() {
 }
 
 describe("push delivery scheduling", () => {
+  it.each(["empty", "completed"])("skips subscription reads for %s task lists", async (state) => {
+    const repository = pushRepository([subscription(1)]);
+    if (state === "empty")
+      vi.mocked(repository.ListTasksEffectiveForCloseByTeamAndType).mockResolvedValue([]);
+    else
+      vi.mocked(repository.ListTaskCompletionDailyByTeamAndDate).mockResolvedValue([
+        {
+          TaskID: "task-a",
+          CompletedByUserID: "user-a",
+          CompletedByEffectiveName: "A",
+          CompletedByColorHex: null,
+        },
+      ]);
+    const delivery = { claim: vi.fn(), send: vi.fn(), finish: vi.fn() };
+    await notifyOutstanding(repository, delivery, "daily_2100", now);
+    expect(repository.ListTaskCompletionDailyByTeamAndDate).toHaveBeenCalledTimes(
+      state === "empty" ? 0 : 1,
+    );
+    expect(repository.ListActivePushSubscriptionsByTeamID).not.toHaveBeenCalled();
+    expect(delivery.claim).not.toHaveBeenCalled();
+  });
+
   it("limits in-flight deliveries to four and advances while one endpoint is slow", async () => {
     const subscriptions = Array.from({ length: 9 }, (_, index) => subscription(index));
     const repository = pushRepository(subscriptions);

@@ -1,5 +1,6 @@
 import { useSetAtom } from "jotai";
 
+import { SuspenseQueryBoundary } from "../../../shared/components/SuspenseQueryBoundary";
 import { statusMessageAtom } from "../../../shared/state/status";
 import { useOutletContext } from "../../../shared/router/navigation";
 import type { RootLayoutOutletContext } from "../../../shared/router/rootLayoutContext";
@@ -8,7 +9,11 @@ import { HOME_PANEL_SKELETON_CLASS_NAME } from "../components/panelStyles";
 import { TriggeredPenaltiesPanel } from "../components/TriggeredPenaltiesPanel";
 import { WeeklyRemindersPanel } from "../components/WeeklyRemindersPanel";
 import { WeeklyTasksPanel } from "../components/WeeklyTasksPanel";
-import { useHomePageQueries, useToggleCompletionMutation } from "../hooks/useHomeQueries";
+import {
+  useHomePenalties,
+  useHomePageQueries,
+  useToggleCompletionMutation,
+} from "../hooks/useHomeQueries";
 
 export function HomePageSkeleton() {
   return (
@@ -65,18 +70,25 @@ export function HomePageSkeleton() {
   );
 }
 
+function HomePenalties({ month }: { month: string }) {
+  const { summary, rules } = useHomePenalties(month);
+  return (
+    <TriggeredPenaltiesPanel
+      triggeredPenaltyRuleIds={summary.triggeredPenaltyRuleIds}
+      rules={rules}
+      summaryMonth={month}
+    />
+  );
+}
+
 export function HomePage() {
   const setStatus = useSetAtom(statusMessageAtom);
-  const { homeQuery, previousMonth, previousMonthPenaltySummaryQuery, penaltyRulesQuery } =
-    useHomePageQueries();
+  const { home, previousMonth, pendingTaskIds } = useHomePageQueries();
   const { currentUserId, displayName, colorHex } = useOutletContext<RootLayoutOutletContext>();
   const toggleMutation = useToggleCompletionMutation(
     setStatus,
     currentUserId ? { userId: currentUserId, effectiveName: displayName, colorHex } : undefined,
   );
-
-  const home = homeQuery.data;
-  const previousMonthPenaltySummary = previousMonthPenaltySummaryQuery.data;
 
   const completedWeeklyTasks = home.weeklyTasks.filter(
     (item) => item.weekCompletedCount >= item.requiredCompletionsPerWeek,
@@ -87,7 +99,7 @@ export function HomePage() {
       <section className="grid gap-2 md:grid-cols-2 md:gap-4">
         <DailyTasksPanel
           items={home.dailyTasks}
-          pendingTaskIds={toggleMutation.pendingTaskIds}
+          pendingTaskIds={pendingTaskIds}
           onToggleAll={toggleMutation.toggleAllDaily}
           onToggle={(taskId) => {
             toggleMutation.toggle({ taskId, action: "toggle" });
@@ -95,7 +107,7 @@ export function HomePage() {
         />
         <WeeklyTasksPanel
           items={home.weeklyTasks}
-          pendingTaskIds={toggleMutation.pendingTaskIds}
+          pendingTaskIds={pendingTaskIds}
           elapsedDaysInWeek={home.elapsedDaysInWeek}
           weeklyProgress={`${completedWeeklyTasks}/${home.weeklyTasks.length}`}
           onToggle={(taskId) => {
@@ -112,11 +124,16 @@ export function HomePage() {
 
       <WeeklyRemindersPanel items={home.weeklyReminders} />
 
-      <TriggeredPenaltiesPanel
-        triggeredPenaltyRuleIds={previousMonthPenaltySummary.triggeredPenaltyRuleIds}
-        rules={penaltyRulesQuery.data}
-        summaryMonth={previousMonth}
-      />
+      <SuspenseQueryBoundary
+        errorMessage="前月のペナルティを取得できませんでした。"
+        loadingFallback={
+          <p role="status" className="p-3 text-sm text-muted">
+            前月のペナルティを読み込み中
+          </p>
+        }
+      >
+        <HomePenalties month={previousMonth} />
+      </SuspenseQueryBoundary>
     </div>
   );
 }

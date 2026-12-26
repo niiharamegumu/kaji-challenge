@@ -11,7 +11,15 @@ export type CallOptions = Pick<RequestInit, "signal">;
 
 // チームを離れた後のレスポンスを旧チームのキャッシュへ反映しない。更新の再送はしない。
 let teamRequests = new AbortController();
+// WebSocketが切れていた間の未着通知は蓄積しない。上限を超えた古い通知は通常どおり再取得する。
+const confirmedCompletions = new Set<string>();
+const maxRememberedCompletions = 128;
+export function consumeConfirmedCompletion(id: string) {
+  return confirmedCompletions.delete(id);
+}
+
 export function cancelTeamRequests() {
+  confirmedCompletions.clear();
   teamRequests.abort();
   teamRequests = new AbortController();
 }
@@ -33,8 +41,17 @@ export async function callOperation<Name extends Operation["operation"]>(
   });
   signal?.throwIfAborted();
   if (!result.ok) throw { name: "ApiRequestError", ...result.error } satisfies ApiRequestError;
+  const validated = responseSchemas[operation].parse(result.data) as z.output<
+    (typeof responseSchemas)[Name]
+  >;
+  if (result.completionId) {
+    if (confirmedCompletions.size >= maxRememberedCompletions) {
+      confirmedCompletions.delete(confirmedCompletions.values().next().value!);
+    }
+    confirmedCompletions.add(result.completionId);
+  }
   return {
-    data: responseSchemas[operation].parse(result.data) as z.output<(typeof responseSchemas)[Name]>,
+    data: validated,
     status,
     headers: new Headers(),
   };

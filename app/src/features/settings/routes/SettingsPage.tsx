@@ -1,16 +1,32 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { useState } from "react";
+import { SuspenseQueryBoundary } from "../../../shared/components/SuspenseQueryBoundary";
+import { currentInviteQueryOptions } from "../../../shared/query/currentInviteQuery";
+import { teamMembersQueryOptions } from "../../../shared/query/teamMembersQuery";
 import { useOutletContext } from "../../../shared/router/navigation";
-
 import type { RootLayoutOutletContext } from "../../../shared/router/rootLayoutContext";
 import { statusMessageAtom } from "../../../shared/state/status";
 import { SettingsManager } from "../components/SettingsManager";
-import {
-  useInviteMutations,
-  useProfileMutations,
-  useTeamSettingsQueries,
-} from "../hooks/useSettings";
-import type { InviteState } from "../model/invite";
+import { InviteCodeIssueSection } from "../components/SettingsSections";
+import { useInviteMutations, useProfileMutations } from "../hooks/useSettings";
+
+function CurrentInvite({
+  isCreatingInvite,
+  onCreateInvite,
+}: {
+  isCreatingInvite: boolean;
+  onCreateInvite: () => void;
+}) {
+  const { data } = useSuspenseQuery(currentInviteQueryOptions());
+  return (
+    <InviteCodeIssueSection
+      invite={data}
+      isCreatingInvite={isCreatingInvite}
+      onCreateInvite={onCreateInvite}
+    />
+  );
+}
 
 type Draft = { key: string | null; value: string };
 
@@ -21,19 +37,12 @@ export function SettingsPage() {
   const setStatus = useSetAtom(statusMessageAtom);
   const { createInvite, joinTeam, leaveTeam } = useInviteMutations(setStatus);
   const { updateNickname, updateColor, updateTeamName } = useProfileMutations(setStatus);
-  const { membersQuery, currentInviteQuery } = useTeamSettingsQueries();
+  const membersQuery = useSuspenseQuery(teamMembersQueryOptions);
 
   const [nicknameDraft, setNicknameDraft] = useState<Draft | null>(null);
   const [colorHexDraft, setColorHexDraft] = useState<Draft | null>(null);
   const [teamNameDraft, setTeamNameDraft] = useState<Draft | null>(null);
 
-  const invite: InviteState | null =
-    currentInviteQuery.data == null
-      ? null
-      : {
-          code: currentInviteQuery.data.code,
-          expiresAt: currentInviteQuery.data.expiresAt,
-        };
   const currentMember = membersQuery.data.find((member) => member.userId === currentUserId);
   const currentTeamKey = `${currentUserId}:${currentTeamId}`;
   const nickname =
@@ -72,13 +81,19 @@ export function SettingsPage() {
     <section className="mt-2 pb-1 md:mt-4">
       <SettingsManager
         identityKey={currentTeamKey}
-        invite={invite}
+        invitePanel={
+          <SuspenseQueryBoundary errorMessage="招待コードの取得に失敗しました。">
+            <CurrentInvite
+              isCreatingInvite={createInvite.isPending}
+              onCreateInvite={handleCreateInvite}
+            />
+          </SuspenseQueryBoundary>
+        }
         joinCode={joinCode}
         members={membersQuery.data}
         nickname={nickname}
         colorHex={colorHex}
         teamName={teamName}
-        isCreatingInvite={createInvite.isPending}
         isJoiningTeam={joinTeam.isPending}
         isLeavingTeam={leaveTeam.isPending}
         isSavingNickname={updateNickname.isPending}
@@ -93,9 +108,6 @@ export function SettingsPage() {
         }}
         onTeamNameChange={(value) => {
           setTeamNameDraft({ key: currentTeamKey, value });
-        }}
-        onCreateInvite={() => {
-          void handleCreateInvite();
         }}
         onJoinTeam={() => {
           void handleJoinTeam();

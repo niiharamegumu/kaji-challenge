@@ -501,15 +501,36 @@ export class D1Repository implements P.Repository {
       .where(and(eq(tasks.id, id), this.teamAccess(tasks.team_id)));
     return required(rows, "GetTaskByID");
   }
+  async ListReorderGroup(teamId: string, firstId: string) {
+    const scope = and(
+      eq(tasks.team_id, teamId),
+      isNull(tasks.deleted_at),
+      this.teamAccess(tasks.team_id),
+    );
+    const firstType = this.db
+      .select({ type: tasks.type })
+      .from(tasks)
+      .where(and(scope, eq(tasks.id, firstId)));
+    return this.db
+      .select({ ID: tasks.id, Type: tasks.type })
+      .from(tasks)
+      .where(and(scope, eq(tasks.type, firstType)));
+  }
   async ListTasksByTeamID(
     teamID: string,
     window?: P.WeeklyRequirementWindow,
+    type?: string,
   ): Promise<P.ListTasksByTeamIDRow[]> {
     return this.db
       .select({ ...taskFields, WeeklyRequirements: weeklyRequirements(window) })
       .from(tasks)
       .where(
-        and(eq(tasks.team_id, teamID), isNull(tasks.deleted_at), this.teamAccess(tasks.team_id)),
+        and(
+          eq(tasks.team_id, teamID),
+          isNull(tasks.deleted_at),
+          type ? eq(tasks.type, type) : undefined,
+          this.teamAccess(tasks.team_id),
+        ),
       )
       .orderBy(tasks.type, tasks.sort_key, tasks.created_at, tasks.id);
   }
@@ -1274,6 +1295,7 @@ export class D1Repository implements P.Repository {
         teamId,
         month,
         ensureCoverage: false,
+        openPeriodOnly: true,
         access: monthIsOpen,
       }),
     ]);

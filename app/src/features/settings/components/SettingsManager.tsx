@@ -1,12 +1,9 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import type { TeamMember } from "../../../lib/api/operations";
 import { PushNotificationsSection } from "../../push";
-import { COPY_FEEDBACK_TIMEOUT_MS } from "../constants/invite";
-import type { InviteState } from "../model/invite";
 import {
   AccountSettingsSection,
-  InviteCodeIssueSection,
   JoinTeamSection,
   LeaveTeamSection,
   TeamMembersSection,
@@ -23,13 +20,12 @@ import {
 
 type Props = {
   identityKey: string;
-  invite: InviteState | null;
+  invitePanel: ReactNode;
   joinCode: string;
   members: TeamMember[];
   nickname: string;
   colorHex: string;
   teamName: string;
-  isCreatingInvite: boolean;
   isJoiningTeam: boolean;
   isLeavingTeam: boolean;
   isSavingNickname: boolean;
@@ -39,7 +35,6 @@ type Props = {
   onNicknameChange: (value: string) => void;
   onColorHexChange: (value: string) => void;
   onTeamNameChange: (value: string) => void;
-  onCreateInvite: () => void;
   onJoinTeam: () => void;
   onLeaveTeam: () => void;
   onSaveNickname: () => void;
@@ -49,13 +44,12 @@ type Props = {
 
 export function SettingsManager({
   identityKey,
-  invite,
+  invitePanel,
   joinCode,
   members,
   nickname,
   colorHex,
   teamName,
-  isCreatingInvite,
   isJoiningTeam,
   isLeavingTeam,
   isSavingNickname,
@@ -65,77 +59,29 @@ export function SettingsManager({
   onNicknameChange,
   onColorHexChange,
   onTeamNameChange,
-  onCreateInvite,
   onJoinTeam,
   onLeaveTeam,
   onSaveNickname,
   onSaveColor,
   onSaveTeamName,
 }: Props) {
-  const [activeCategory, setActiveCategory] = useState<SettingsCategory>("profile");
-  const [copied, setCopied] = useState(false);
-  const [currentTime, setCurrentTime] = useState(() => Date.now());
-  const inviteExpiresAt = invite == null ? null : new Date(invite.expiresAt).getTime();
-
-  useEffect(() => {
-    if (!copied) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setCopied(false);
-    }, COPY_FEEDBACK_TIMEOUT_MS);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-
-  useEffect(() => {
-    if (inviteExpiresAt == null || inviteExpiresAt <= currentTime) {
-      return;
-    }
-    const timer = window.setTimeout(
-      () => {
-        setCurrentTime(Date.now());
-      },
-      Math.min(2_147_483_647, Math.max(0, inviteExpiresAt - Date.now())),
+  // 開いた項目だけをマウントし、切替後も入力・保存中の状態を維持する。
+  const [opened, setOpened] = useState<SettingsCategory[]>(["profile"]);
+  const activeCategory = opened[0];
+  const selectCategory = (category: SettingsCategory) =>
+    setOpened((previous) =>
+      previous[0] === category ? previous : [category, ...previous.filter((id) => id !== category)],
     );
-    return () => window.clearTimeout(timer);
-  }, [inviteExpiresAt, currentTime]);
-
   const nicknameError = getNicknameError(nickname);
   const colorHexError = getColorHexError(colorHex);
   const teamNameError = getTeamNameError(teamName);
-  const inviteExpired = inviteExpiresAt != null && inviteExpiresAt <= currentTime;
-
-  const handleCopyInviteCode = async () => {
-    if (!invite?.code) {
-      return;
-    }
-
-    try {
-      await navigator.clipboard.writeText(invite.code);
-      setCopied(true);
-    } catch {
-      const textarea = document.createElement("textarea");
-      textarea.value = invite.code;
-      textarea.style.position = "fixed";
-      textarea.style.opacity = "0";
-      document.body.appendChild(textarea);
-      textarea.focus();
-      textarea.select();
-      const success = document.execCommand("copy");
-      document.body.removeChild(textarea);
-      if (success) {
-        setCopied(true);
-      }
-    }
-  };
-
   return (
     <section className="space-y-5 pb-1 md:space-y-6">
       <header>
         <h2 className="text-xl font-semibold tracking-tight text-heading">設定</h2>
       </header>
       <div className="grid min-w-0 gap-5 lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-8">
-        <SettingsNavigation activeCategory={activeCategory} onSelect={setActiveCategory} />
+        <SettingsNavigation activeCategory={activeCategory} onSelect={selectCategory} />
         <div className="min-w-0">
           {SETTINGS_CATEGORIES.map(({ id, label }) => (
             <article
@@ -150,61 +96,57 @@ export function SettingsManager({
                   {label}
                 </h2>
               </header>
-              {id === "profile" ? (
-                <AccountSettingsSection
-                  nickname={nickname}
-                  colorHex={colorHex}
-                  nicknameError={nicknameError}
-                  colorHexError={colorHexError}
-                  isSavingNickname={isSavingNickname}
-                  isSavingColor={isSavingColor}
-                  onNicknameChange={onNicknameChange}
-                  onColorHexChange={onColorHexChange}
-                  onSaveNickname={onSaveNickname}
-                  onSaveColor={onSaveColor}
-                />
-              ) : null}
-              {id === "appearance" ? <ThemeSettings /> : null}
-              {id === "notifications" ? <PushNotificationsSection key={identityKey} /> : null}
-              {id === "team" ? (
-                <div className="space-y-6">
-                  <TeamNameSection
-                    teamName={teamName}
-                    teamNameError={teamNameError}
-                    isSavingTeamName={isSavingTeamName}
-                    onTeamNameChange={onTeamNameChange}
-                    onSaveTeamName={onSaveTeamName}
-                  />
-                  <TeamMembersSection members={members} />
-                  <div className="border-t border-line pt-6">
-                    <InviteCodeIssueSection
-                      invite={invite}
-                      inviteExpired={inviteExpired}
-                      copied={copied}
-                      isCreatingInvite={isCreatingInvite}
-                      onCreateInvite={onCreateInvite}
-                      onCopyInviteCode={() => {
-                        void handleCopyInviteCode();
-                      }}
+              {opened.includes(id) ? (
+                <>
+                  {id === "profile" ? (
+                    <AccountSettingsSection
+                      nickname={nickname}
+                      colorHex={colorHex}
+                      nicknameError={nicknameError}
+                      colorHexError={colorHexError}
+                      isSavingNickname={isSavingNickname}
+                      isSavingColor={isSavingColor}
+                      onNicknameChange={onNicknameChange}
+                      onColorHexChange={onColorHexChange}
+                      onSaveNickname={onSaveNickname}
+                      onSaveColor={onSaveColor}
                     />
-                  </div>
-                  <details className="group border-t border-line pt-4">
-                    <summary className="min-h-11 cursor-pointer rounded-lg py-3 text-sm font-medium text-secondary">
-                      チームの参加・切り替え
-                    </summary>
-                    <div className="space-y-6 pt-3">
-                      <JoinTeamSection
-                        joinCode={joinCode}
-                        isJoiningTeam={isJoiningTeam}
-                        onJoinCodeChange={onJoinCodeChange}
-                        onJoinTeam={onJoinTeam}
+                  ) : null}
+                  {id === "appearance" ? <ThemeSettings /> : null}
+                  {id === "notifications" ? <PushNotificationsSection key={identityKey} /> : null}
+                  {id === "team" ? (
+                    <div className="space-y-6">
+                      <TeamNameSection
+                        teamName={teamName}
+                        teamNameError={teamNameError}
+                        isSavingTeamName={isSavingTeamName}
+                        onTeamNameChange={onTeamNameChange}
+                        onSaveTeamName={onSaveTeamName}
                       />
-                      <LeaveTeamSection isLeavingTeam={isLeavingTeam} onLeaveTeam={onLeaveTeam} />
+                      <TeamMembersSection members={members} />
+                      <div className="border-t border-line pt-6">{invitePanel}</div>
+                      <details className="group border-t border-line pt-4">
+                        <summary className="min-h-11 cursor-pointer rounded-lg py-3 text-sm font-medium text-secondary">
+                          チームの参加・切り替え
+                        </summary>
+                        <div className="space-y-6 pt-3">
+                          <JoinTeamSection
+                            joinCode={joinCode}
+                            isJoiningTeam={isJoiningTeam}
+                            onJoinCodeChange={onJoinCodeChange}
+                            onJoinTeam={onJoinTeam}
+                          />
+                          <LeaveTeamSection
+                            isLeavingTeam={isLeavingTeam}
+                            onLeaveTeam={onLeaveTeam}
+                          />
+                        </div>
+                      </details>
                     </div>
-                  </details>
-                </div>
+                  ) : null}
+                  {id === "app" ? <AppUpdateSettings /> : null}
+                </>
               ) : null}
-              {id === "app" ? <AppUpdateSettings /> : null}
             </article>
           ))}
         </div>

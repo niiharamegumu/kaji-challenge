@@ -46,10 +46,11 @@ export async function executeOperation(
   repository: Repository,
   input: Operation,
   context: OperationContext,
-): Promise<{ data: unknown; changedTeams: string[] }> {
+): Promise<{ data: unknown; changedTeams: string[]; completionMonth?: string }> {
   let member = await repository.ResolveMembershipByUserID(context.userId);
 
   let didChange = true;
+  let completionMonth: string | undefined;
   const teamId = member.TeamID;
   const userId = context.userId;
   const now = context.now.toISOString();
@@ -154,9 +155,9 @@ export async function executeOperation(
     case "listTasks": {
       const fromWeek = weekStart(today);
       data = {
-        items: (await repo.ListTasksByTeamID(teamId, { fromWeek, includeNext: true }))
-          .filter((task) => !input.params.type || task.Type === input.params.type)
-          .map((task) => map.task(task, fromWeek)),
+        items: (
+          await repo.ListTasksByTeamID(teamId, { fromWeek, includeNext: true }, input.params.type)
+        ).map((task) => map.task(task, fromWeek)),
       };
       break;
     }
@@ -226,15 +227,11 @@ export async function executeOperation(
     }
     case "postTasksReorder": {
       const fromWeek = weekStart(today);
-      const rows = await repo.ListTasksByTeamID(teamId, {
-        fromWeek,
-        includeNext: true,
-      });
       const ids = input.body.taskIds;
       invariant(ids.length, "taskIds is required");
-      const firstTask = rows.find((task) => task.ID === ids[0]);
-      invariant(firstTask, "tasks not found", 404);
-      const group = rows.filter((task) => task.Type === firstTask.Type);
+      const group = await repo.ListReorderGroup(teamId, ids[0]);
+      const type = group[0]?.Type;
+      invariant(type, "tasks not found", 404);
       validateReorder(
         group.map((task) => task.ID),
         ids,
@@ -242,13 +239,13 @@ export async function executeOperation(
       await repo.Reorder({
         teamId,
         ids,
-        type: firstTask.Type,
+        type,
         now,
       });
       data = {
-        items: (await repo.ListTasksByTeamID(teamId, { fromWeek, includeNext: true }))
-          .filter((task) => task.Type === firstTask.Type)
-          .map((task) => map.task(task, fromWeek)),
+        items: (await repo.ListTasksByTeamID(teamId, { fromWeek, includeNext: true }, type)).map(
+          (task) => map.task(task, fromWeek),
+        ),
       };
       break;
     }
@@ -268,6 +265,7 @@ export async function executeOperation(
         }),
       );
       didChange = applied.size > 0;
+      if (didChange) completionMonth = targetDate.slice(0, 7);
       data = { skippedTaskIds: taskIds.filter((id) => !applied.has(id)) };
       break;
     }
@@ -288,6 +286,7 @@ export async function executeOperation(
       const isPastPeriod =
         task.Type === "daily" ? targetDate < today : periodStart < weekStart(today);
       const month = (task.Type === "daily" ? targetDate : addDays(periodStart, 6)).slice(0, 7);
+      completionMonth = month;
       const completedCount = await repo.SetCompletion({
         teamId,
         userId,
@@ -495,6 +494,7 @@ export async function executeOperation(
   await repository.forMember(member.TeamID, userId).assertAccess();
   return {
     data,
+    ...(completionMonth && { completionMonth }),
     changedTeams:
       didChange && isTeamMutation(input.operation) ? [...new Set([teamId, member.TeamID])] : [],
   };

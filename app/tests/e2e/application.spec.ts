@@ -1313,3 +1313,30 @@ test(
     await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#191b19");
   },
 );
+
+test(
+  "home tasks do not wait for the previous month's totals",
+  { tag: ["@home"] },
+  async ({ page, context }) => {
+    await authenticate(context, summaryToken);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/_serverFn/**", async (route) => {
+      if (route.request().postData()?.includes("getMonthlyPenaltyTotals")) await held;
+      await route.continue();
+    });
+    try {
+      await page.goto("/");
+      await expect(
+        page.getByRole("button", { name: /サマリー検証日間.*日間/ }).first(),
+      ).toBeEnabled();
+      await expect(page.getByText("前月のペナルティを読み込み中")).toBeVisible();
+    } finally {
+      release();
+    }
+    await expect(page.getByRole("heading", { name: "今月のペナルティ" })).toBeVisible();
+    await page.unrouteAll({ behavior: "wait" });
+  },
+);

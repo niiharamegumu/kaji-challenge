@@ -114,7 +114,7 @@ export function pushMessage(slot: PushSlot, tasks: { title: string; remaining: n
     body: `${daily ? "日間" : "週間"}タスク\n${parts.join("、")}`,
   };
 }
-/** 配信対象の残り回数と購読を取得する。保存や通知はこの読み取りに含めない。 */
+/** 配信対象の残り回数を取得する。保存や通知はこの読み取りに含めない。 */
 async function loadOutstandingTasks(
   repo: Repository,
   teamId: string,
@@ -122,12 +122,14 @@ async function loadOutstandingTasks(
   today: string,
   now: Date,
 ) {
+  const week = weekStart(today);
   const rows = await repo.ListTasksEffectiveForCloseByTeamAndType({
     TeamID: teamId,
     Type: daily ? "daily" : "weekly",
     CreatedAt: now.toISOString(),
-    RequirementWindow: { fromWeek: weekStart(today) },
+    RequirementWindow: { fromWeek: week },
   });
+  if (!rows.length) return [];
   const counts = new Map<string, number>();
   if (daily)
     for (const r of await repo.ListTaskCompletionDailyByTeamAndDate({
@@ -138,18 +140,15 @@ async function loadOutstandingTasks(
   else
     for (const r of await repo.ListTaskCompletionWeeklyCountsByTeamAndWeek({
       TeamID: teamId,
-      WeekStart: weekStart(today),
+      WeekStart: week,
     }))
       counts.set(r.TaskID, r.CompletionCount);
-  return {
-    tasks: rows
-      .map((t) => ({
-        title: t.Title,
-        remaining: (daily ? 1 : requiredForWeek(t, weekStart(today))) - (counts.get(t.ID) ?? 0),
-      }))
-      .filter((t) => t.remaining > 0),
-    subscriptions: await repo.ListActivePushSubscriptionsByTeamID(teamId),
-  };
+  return rows
+    .map((t) => ({
+      title: t.Title,
+      remaining: (daily ? 1 : requiredForWeek(t, week)) - (counts.get(t.ID) ?? 0),
+    }))
+    .filter((t) => t.remaining > 0);
 }
 
 export async function notifyOutstanding(
@@ -166,13 +165,13 @@ export async function notifyOutstanding(
   let failed = 0;
   for (const teamId of await repository.ListTeamIDsForPush()) {
     try {
-      const snapshot = await loadOutstandingTasks(repository, teamId, daily, today, now);
-      if (!snapshot.tasks.length) {
+      const tasks = await loadOutstandingTasks(repository, teamId, daily, today, now);
+      if (!tasks.length) {
         skipped++;
         continue;
       }
       const payload: PushPayload = {
-        ...pushMessage(slot, snapshot.tasks),
+        ...pushMessage(slot, tasks),
         tag: `team:${teamId}:${slot}:${date}`,
         url: "/",
         teamId,
@@ -180,9 +179,10 @@ export async function notifyOutstanding(
       };
       // Workers share the iterator so a slow endpoint does not hold up the next batch.
       // Bound the whole claim/send/finish sequence, including its database requests.
-      const subscriptions = snapshot.subscriptions.values();
+      const recipients = await repository.ListActivePushSubscriptionsByTeamID(teamId);
+      const subscriptions = recipients.values();
       await Promise.all(
-        Array.from({ length: Math.min(4, snapshot.subscriptions.length) }, async () => {
+        Array.from({ length: Math.min(4, recipients.length) }, async () => {
           for (const subscription of subscriptions) {
             try {
               const claim = await delivery.claim(subscription, slot, date);

@@ -5,7 +5,7 @@ import { HOME_PANEL_CLASS_NAME } from "./panelStyles";
 
 type Props = {
   items: TaskOverviewWeeklyTask[];
-  pendingTaskIds?: string[];
+  pendingTaskIds?: ReadonlySet<string>;
   elapsedDaysInWeek: number;
   weeklyProgress: string;
   onToggle: (taskId: string) => void;
@@ -13,7 +13,7 @@ type Props = {
   onDecrement: (taskId: string) => void;
 };
 
-const emptyPendingTaskIds: string[] = [];
+const emptyPendingTaskIds = new Set<string>();
 
 export function WeeklyTasksPanel({
   items,
@@ -24,7 +24,6 @@ export function WeeklyTasksPanel({
   onIncrement,
   onDecrement,
 }: Props) {
-  const pendingTasks = new Set(pendingTaskIds);
   const normalizedElapsedDaysInWeek = Math.min(7, Math.max(0, elapsedDaysInWeek));
   const elapsedDaysBeforeToday = Math.max(0, normalizedElapsedDaysInWeek - 1);
   const remainingDaysInWeek = Math.max(0, 7 - elapsedDaysBeforeToday);
@@ -63,7 +62,7 @@ export function WeeklyTasksPanel({
             );
             const progressPercent = `${progressRatio * 100}%`;
             const isDone = item.weekCompletedCount >= item.requiredCompletionsPerWeek;
-            const isPending = pendingTasks.has(item.task.id);
+            const isPending = pendingTaskIds.has(item.task.id);
             const details = (
               <div className="relative z-10 min-w-0">
                 <div className="font-medium">{item.task.title}</div>
