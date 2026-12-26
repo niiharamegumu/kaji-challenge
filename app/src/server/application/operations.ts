@@ -420,7 +420,7 @@ export async function executeOperation(
       data = await overview(repo, teamId, context.now);
       break;
     case "getMonthlyPenaltyTotals":
-      data = await monthlyPenaltyTotals(repo, teamId, input.params.month, context.now);
+      data = await monthlyPenaltyTotals(repo, teamId, input.params.month);
       break;
     case "getPenaltySummaryMonthly":
       data = await monthlySummary(
