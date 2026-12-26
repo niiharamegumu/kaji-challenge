@@ -187,6 +187,7 @@ describe("SummaryPage", () => {
     renderPage("/summary?month=2026-02&close=1");
 
     expect(await screen.findByText(/月またぎ週は終了日を含む月へ計上/)).toBeInTheDocument();
+    expect(screen.getByText(/対象月末（日本時間）に有効だったルール/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "再計算して締める" }));
     await waitFor(() => {
       expect(mockPostMonthClose).toHaveBeenCalledWith("2026-02");
@@ -514,6 +515,7 @@ describe("SummaryPage", () => {
     });
     await userEvent.click(screen.getByRole("button", { name: "締め済み月の再計算について" }));
     const help = screen.getByRole("dialog", { name: "締め済み月の再計算について" });
-    expect(within(help).getByText(/操作対象外を含め、現在設定で月全体/)).toBeVisible();
+    expect(within(help).getByText(/他のタスクも含めて、現在のタスク設定で月全体/)).toBeVisible();
+    expect(within(help).getByText(/対象月末（日本時間）に有効だったルール/)).toBeVisible();
   });
 });
