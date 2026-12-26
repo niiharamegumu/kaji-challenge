@@ -11,7 +11,7 @@ const millisecondsUntilNextJSTDay = () => {
   return Math.max(1_000, next - jst.getTime());
 };
 
-export function useMonthCloseCandidate() {
+export function useMonthCloseCandidate({ refreshAtMidnight = false } = {}) {
   const query = useQuery({
     queryKey: queryKeys.monthCloseCandidate,
     queryFn: ({ signal }) => getMonthCloseCandidate(signal),
@@ -20,6 +20,7 @@ export function useMonthCloseCandidate() {
   const refetch = query.refetch;
 
   useEffect(() => {
+    if (!refreshAtMidnight) return;
     let timer = 0;
     let active = true;
     const schedule = () => {
@@ -36,7 +37,7 @@ export function useMonthCloseCandidate() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [refetch]);
+  }, [refetch, refreshAtMidnight]);
 
   return query;
 }

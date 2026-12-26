@@ -9,7 +9,7 @@ const formatMonth = (month: string) => {
 };
 
 export function MonthCloseBanner() {
-  const candidateQuery = useMonthCloseCandidate();
+  const candidateQuery = useMonthCloseCandidate({ refreshAtMidnight: true });
 
   if (candidateQuery.isPending) {
     return null;

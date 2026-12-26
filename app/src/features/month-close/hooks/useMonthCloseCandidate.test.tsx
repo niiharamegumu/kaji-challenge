@@ -28,12 +28,13 @@ it("shares the midnight refresh between consumers and aborts it after the last c
   );
   const hook = renderHook(
     () => {
-      useMonthCloseCandidate();
+      useMonthCloseCandidate({ refreshAtMidnight: true });
       useMonthCloseCandidate();
     },
     { wrapper },
   );
 
+  expect(vi.getTimerCount()).toBe(1);
   expect(api.get).not.toHaveBeenCalled();
   await act(async () => vi.advanceTimersByTimeAsync(1000));
   expect(api.get).toHaveBeenCalledTimes(1);

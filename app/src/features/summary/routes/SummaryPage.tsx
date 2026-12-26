@@ -28,6 +28,16 @@ import { usePastTaskCompletion } from "../hooks/usePastTaskCompletion";
 
 const weekdayFormatter = new Intl.DateTimeFormat("ja-JP", { timeZone: "UTC", weekday: "short" });
 
+// 短い一覧はそのまま描画する。長い一覧の仮の高さは見出しと1行の高さから見積もり、
+// 画面内に入った後はブラウザーが折り返しなどを含めた実測値を保持する。
+function historySectionStyle(rows: number) {
+  if (rows < 20) return undefined;
+  return {
+    contentVisibility: "auto",
+    containIntrinsicBlockSize: `auto ${32 + 67 * rows}px`,
+  } as const;
+}
+
 const addMonth = (month: string, delta: number) => {
   const date = parseDateKey(`${month}-01`);
   date.setUTCMonth(date.getUTCMonth() + delta);
@@ -295,7 +305,7 @@ export function SummaryPage() {
                 const isCrossMonthWeek = date.getUTCDay() !== 1;
 
                 return (
-                  <section key={group.date}>
+                  <section key={group.date} style={historySectionStyle(group.items.length)}>
                     <h4
                       className={`flex items-center gap-2 px-2 text-sm font-semibold md:px-0 ${
                         group.date < currentDateKey ? "text-faint" : "text-ink"

@@ -132,6 +132,38 @@ describe("SummaryPage", () => {
     },
   );
 
+  it("defers offscreen layout only for long days and keeps the last control reachable", async () => {
+    const items = Array.from({ length: 30 }, (_, i) => ({
+      taskId: String(i),
+      type: "daily",
+      title: "家事" + i,
+      completed: false,
+      penaltyPoints: 1,
+      completionSlots: [{ slot: 1 }],
+    }));
+    mockGetPenaltySummaryMonthly.mockResolvedValue({
+      data: {
+        totalPenalty: 0,
+        dailyPenaltyTotal: 0,
+        weeklyPenaltyTotal: 0,
+        isClosed: false,
+        triggeredPenaltyRuleIds: [],
+        taskStatusByDate: [
+          { date: "2026-03-02", items },
+          { date: "2026-03-01", items: [{ ...items[0], title: "短い日" }] },
+        ],
+      },
+    });
+    renderPage();
+    const last = (await screen.findByText("家事29")).closest("section")!;
+    expect(last.style.contentVisibility).toBe("auto");
+    expect(screen.getByText("短い日").closest("section")!.style.contentVisibility).not.toBe("auto");
+    const buttons = within(last).getAllByRole("button", { name: "過去日タスクを完了にする" });
+    expect(buttons).toHaveLength(30);
+    buttons.at(-1)!.focus();
+    expect(buttons.at(-1)).toHaveFocus();
+  });
+
   it("renders summary content when queries succeed", async () => {
     renderPage();
 
