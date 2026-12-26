@@ -43,6 +43,9 @@ export function useAuthGate({
   const handledInvalidSessionRef = useRef(false);
   const hasValidatedSessionRef = useRef(false);
   const retriedAfterLoginRef = useRef(false);
+  const statusCode = meIsError ? extractHttpStatus(meError) : null;
+  const membershipDenied = statusCode === 403;
+  const recheckMembership = membershipDenied && meData != null;
 
   const refetchAfterLogin = useCallback(() => {
     if (retriedAfterLoginRef.current || loggedIn) {
@@ -72,7 +75,15 @@ export function useAuthGate({
     }
 
     if (loggedIn) setSession({ authenticated: false });
-    const statusCode = extractHttpStatus(meError);
+
+    if (recheckMembership) {
+      if (handledInvalidSessionRef.current) return;
+      handledInvalidSessionRef.current = true;
+      // 再取得に失敗したQueryには直前の所属が残る。本人確認は空のキャッシュから始める。
+      queryClient.clear();
+      void refetchMe();
+      return;
+    }
 
     if (statusCode === 401) {
       if (!hasValidatedSessionRef.current) {
@@ -109,12 +120,16 @@ export function useAuthGate({
     navigate,
     pathname,
     queryClient,
+    recheckMembership,
+    refetchMe,
     setSession,
     setStatus,
+    statusCode,
   ]);
 
-  const isAuthChecking = meStatus === "pending" && meData == null && !meIsError;
-  const isAuthenticated = loggedIn || meIsSuccess || meData != null;
+  const isAuthChecking =
+    recheckMembership || (meStatus === "pending" && meData == null && !meIsError);
+  const isAuthenticated = !membershipDenied && (loggedIn || meIsSuccess || meData != null);
 
   return {
     isAuthChecking,
