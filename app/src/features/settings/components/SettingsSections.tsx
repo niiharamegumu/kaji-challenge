@@ -2,13 +2,13 @@ import { Check, Copy, RefreshCw } from "lucide-react";
 
 import type { TeamMember } from "../../../lib/api/operations";
 import { InfoHelp } from "../../../shared/components/InfoHelp";
-import { getReadableTextColor, resolveUserColor } from "../../../shared/utils/userColor";
+import { resolveUserColor, userColorStyle } from "../../../shared/utils/userColor";
 import { NICKNAME_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from "../constants/invite";
 import type { InviteState } from "../model/invite";
 import { formatDateTime } from "./settingsUtils";
 
 const SETTINGS_PRIMARY_BUTTON_CLASS_NAME =
-  "min-h-11 cursor-pointer rounded-lg bg-action px-4 py-2 text-sm whitespace-nowrap text-on-action transition-colors duration-200 hover:bg-action-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
+  "min-h-11 cursor-pointer rounded-lg bg-action px-4 py-2 text-sm whitespace-nowrap text-on-action transition-colors duration-200 hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-60";
 
 type TeamNameSectionProps = {
   teamName: string;
@@ -85,10 +85,7 @@ export function TeamMembersSection({ members }: TeamMembersSectionProps) {
             </span>
             <span
               className="min-w-0 max-w-full justify-self-start rounded px-2 py-0.5 font-medium wrap-anywhere"
-              style={{
-                backgroundColor: resolveUserColor(member.colorHex),
-                color: getReadableTextColor(resolveUserColor(member.colorHex)),
-              }}
+              style={userColorStyle(member.colorHex)}
             >
               {member.effectiveName}
             </span>
@@ -116,7 +113,7 @@ export function LeaveTeamSection({
       <div className="flex items-center gap-1">
         <button
           type="button"
-          className="min-h-11 w-full cursor-pointer rounded-lg border border-danger-line px-4 py-2 text-sm text-danger transition-colors duration-200 hover:bg-danger-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger disabled:cursor-not-allowed disabled:opacity-60 xl:w-auto xl:shrink-0"
+          className="min-h-11 w-full cursor-pointer rounded-lg border border-danger-line px-4 py-2 text-sm text-danger transition-colors duration-200 hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-60 xl:w-auto xl:shrink-0"
           onClick={onLeaveTeam}
           disabled={isLeavingTeam}
         >
@@ -162,7 +159,7 @@ export function InviteCodeIssueSection({
         </code>
         <button
           type="button"
-          className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line text-secondary transition-colors duration-200 hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line text-secondary transition-colors duration-200 hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
           onClick={onCopyInviteCode}
           disabled={!invite?.code}
           aria-label={copied ? "招待コードをコピー済み" : "招待コードをコピー"}
@@ -172,7 +169,7 @@ export function InviteCodeIssueSection({
         </button>
         <button
           type="button"
-          className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-line px-3 text-xs text-secondary transition-colors duration-200 hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-line px-3 text-xs text-secondary transition-colors duration-200 hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
           onClick={onCreateInvite}
           disabled={isCreatingInvite}
           aria-label={isCreatingInvite ? "招待コードを発行中" : "招待コードを発行"}
@@ -275,10 +272,7 @@ export function AccountSettingsSection({
         <span
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-base font-semibold"
           aria-hidden="true"
-          style={{
-            backgroundColor: resolveUserColor(colorHex),
-            color: getReadableTextColor(resolveUserColor(colorHex)),
-          }}
+          style={userColorStyle(colorHex)}
         >
           {Array.from(nickname.trim())[0] || "あ"}
         </span>

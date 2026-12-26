@@ -96,12 +96,9 @@ dialog {
 
   --font-sans: "Noto Sans JP", sans-serif;
 
-  --color-washi-50: light-dark(#f6f4ef, #191b19);
   --color-matcha-50: light-dark(#eff8ef, #263d2b);
   --color-matcha-100: light-dark(#daf0da, #314c37);
-  --color-matcha-200: light-dark(#b9e0b9, #3f6145);
   --color-matcha-400: light-dark(#6cad6c, #7daf81);
-  --color-matcha-500: light-dark(#4f9859, #8cbd8e);
   --color-matcha-600: light-dark(#3e7f4a, #a0cba0);
   --color-matcha-700: light-dark(#2f663b, #b0dbb1);
 }
@@ -133,7 +130,7 @@ html {
 
 .app-glass-surface {
   /* ぼかし非対応の環境でも文字の背後に本文が重ならないようにする。 */
-  background: var(--color-washi-50);
+  background: var(--color-canvas);
   box-shadow: var(--shadow-glass);
 }
 

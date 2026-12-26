@@ -52,7 +52,7 @@ export function SettingsNavigation({
             aria-pressed={active}
             aria-controls={`settings-${id}`}
             onClick={() => onSelect(id)}
-            className={`relative flex min-h-14 min-w-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border px-1 py-2 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:text-sm lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:py-3 ${active ? "border-accent/30 bg-success-soft text-success shadow-sm" : "border-transparent text-secondary hover:bg-surface-muted hover:text-heading"}`}
+            className={`relative flex min-h-14 min-w-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border px-1 py-2 text-xs font-medium transition-colors duration-150 sm:text-sm lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:py-3 ${active ? "border-accent/30 bg-success-soft text-success shadow-sm" : "border-transparent text-secondary hover:bg-surface-muted hover:text-heading"}`}
           >
             <Icon size={18} aria-hidden="true" className="shrink-0" />
             <span className="min-w-0 whitespace-nowrap lg:flex-1 lg:text-left">{label}</span>

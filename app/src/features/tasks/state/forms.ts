@@ -1,5 +1,5 @@
 import { atom } from "jotai";
-import { type TaskType, TaskType as TaskTypeConst } from "../../../lib/api/operations";
+import { TaskType } from "../../../lib/api/operations";
 
 export type TaskFormState = {
   title: string;
@@ -12,7 +12,7 @@ export type TaskFormState = {
 export const initialTaskFormState: TaskFormState = {
   title: "",
   notes: "",
-  type: TaskTypeConst.daily,
+  type: TaskType.daily,
   penaltyPoints: "1",
   requiredCompletionsPerWeek: "1",
 };

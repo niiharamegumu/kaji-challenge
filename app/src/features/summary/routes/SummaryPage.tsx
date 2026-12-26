@@ -389,7 +389,6 @@ export function SummaryPage() {
                                     />
                                   ) : (
                                     <CompletionSlots
-                                      compact
                                       className="justify-end"
                                       slots={item.completionSlots}
                                     />

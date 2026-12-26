@@ -16,12 +16,16 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Check, ChevronDown, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, GripVertical, Pencil, Trash2, X } from "lucide-react";
 import type { ChangeEvent } from "react";
 import { useState } from "react";
 
-import type { ReorderTasksRequest, Task, UpdateTaskRequest } from "../../../lib/api/operations";
-import { FormSheet } from "../../../shared/components/FormSheet";
+import {
+  type ReorderTasksRequest,
+  type Task,
+  TaskType,
+  type UpdateTaskRequest,
+} from "../../../lib/api/operations";
 import { InfoHelp } from "../../../shared/components/InfoHelp";
 import { PAGE_SECTION_CHROMELESS_CLASS_NAME } from "../../../shared/styles/pageSection";
 import {
@@ -33,27 +37,14 @@ import {
   WEEKLY_REQUIRED_COMPLETIONS_PER_WEEK_MAX,
   WEEKLY_REQUIRED_COMPLETIONS_PER_WEEK_MIN,
 } from "../constants/tasks";
-import {
-  canSubmitTaskForm,
-  getWeeklyRequiredCompletionsError,
-  TaskTypeConst,
-} from "../model/tasks";
+import { getWeeklyRequiredCompletionsError } from "../model/tasks";
 import type { TaskFormState } from "../state/forms";
 import { DeleteConfirmModal } from "../../../shared/components/DeleteConfirmModal";
 
 type Props = {
-  form: TaskFormState;
   tasks: Task[];
-  isCreateOpen: boolean;
-  isCreating: boolean;
-  createFailed: boolean;
   isReordering: boolean;
   isUpdating: boolean;
-  showCreateButton?: boolean;
-  onCloseCreate: () => void;
-  onFormChange: (updater: (prev: TaskFormState) => TaskFormState) => void;
-  onOpenCreate: () => void;
-  onCreate: () => Promise<void>;
   onDelete: (taskId: string) => void;
   onReorder: (payload: ReorderTasksRequest) => void;
   onUpdate: (taskId: string, payload: UpdateTaskRequest) => Promise<void>;
@@ -75,15 +66,7 @@ type PendingDeleteTask = {
 const MOBILE_SORT_DELAY_MS = 220;
 const MOBILE_SORT_TOLERANCE_PX = 8;
 
-type TaskItemsSectionProps = {
-  tasks: Task[];
-  taskType: "daily" | "weekly";
-  isReordering: boolean;
-  isUpdating: boolean;
-  onDelete: (taskId: string) => void;
-  onReorder: (payload: ReorderTasksRequest) => void;
-  onUpdate: (taskId: string, payload: UpdateTaskRequest) => Promise<void>;
-};
+type TaskItemsSectionProps = Props & { taskType: TaskType };
 
 export function TaskCreateForm({
   form,
@@ -118,7 +101,7 @@ export function TaskCreateForm({
         onChange={handleChange("notes")}
       />
       <div
-        className={`grid gap-1.5 ${form.type === TaskTypeConst.weekly ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3" : "grid-cols-1 sm:grid-cols-2"}`}
+        className={`grid gap-1.5 ${form.type === TaskType.weekly ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3" : "grid-cols-1 sm:grid-cols-2"}`}
       >
         <div className="grid min-w-0 gap-1">
           <label className="text-xs text-body sm:text-sm" htmlFor="task-type">
@@ -131,8 +114,8 @@ export function TaskCreateForm({
               value={form.type}
               onChange={handleChange("type")}
             >
-              <option value={TaskTypeConst.daily}>毎日</option>
-              <option value={TaskTypeConst.weekly}>週間</option>
+              <option value={TaskType.daily}>毎日</option>
+              <option value={TaskType.weekly}>週間</option>
             </select>
             <ChevronDown
               size={18}
@@ -154,7 +137,7 @@ export function TaskCreateForm({
             onChange={handleChange("penaltyPoints")}
           />
         </div>
-        {form.type === TaskTypeConst.weekly ? (
+        {form.type === TaskType.weekly ? (
           <div className="grid min-w-0 gap-1">
             <label className="text-xs text-body sm:text-sm" htmlFor="task-weekly-required">
               週間必要回数
@@ -206,7 +189,7 @@ function SortableTaskItem({
     transform: CSS.Transform.toString(transform),
     transition: isDragging ? undefined : transition,
   };
-  const isWeekly = task.type === TaskTypeConst.weekly;
+  const isWeekly = task.type === TaskType.weekly;
   const canSave =
     editState.title.trim().length > 0 &&
     (!isWeekly || getWeeklyRequiredCompletionsError(editState.requiredCompletionsPerWeek) == null);
@@ -360,7 +343,7 @@ function SortableTaskItem({
       {!isEditing ? (
         <button
           type="button"
-          className="absolute top-1/2 right-3 flex h-8 w-8 -translate-y-1/2 cursor-grab touch-none select-none items-center justify-center rounded-md text-faint transition-colors hover:bg-surface-muted hover:text-body active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          className="absolute top-1/2 right-3 flex h-8 w-8 -translate-y-1/2 cursor-grab touch-none select-none items-center justify-center rounded-md text-faint transition-colors hover:bg-surface-muted hover:text-body active:cursor-grabbing"
           onPointerDown={(event) => event.stopPropagation()}
           {...dragProps}
         >
@@ -542,86 +525,25 @@ function TaskItemsSection({
   );
 }
 
-export function TaskManager({
-  form,
-  tasks,
-  isCreateOpen,
-  isCreating,
-  createFailed,
-  isReordering,
-  isUpdating,
-  showCreateButton = true,
-  onCloseCreate,
-  onFormChange,
-  onOpenCreate,
-  onCreate,
-  onDelete,
-  onReorder,
-  onUpdate,
-}: Props) {
-  const dailyTasks = tasks.filter((task) => task.type === TaskTypeConst.daily);
-  const weeklyTasks = tasks.filter((task) => task.type === TaskTypeConst.weekly);
-  const canCreate = canSubmitTaskForm(form);
+export function TaskManager({ tasks, ...actions }: Props) {
+  const dailyTasks = tasks.filter((task) => task.type === TaskType.daily);
+  const weeklyTasks = tasks.filter((task) => task.type === TaskType.weekly);
 
   return (
     <>
       <article
         className={`animate-enter rounded-xl px-0 py-3 md:rounded-2xl md:p-6 ${PAGE_SECTION_CHROMELESS_CLASS_NAME}`}
       >
-        <div className="flex items-center justify-between gap-3 px-2 md:px-0">
-          <div className="flex items-center gap-1">
-            <h2 className="text-lg font-semibold text-heading">タスク管理</h2>
-            <InfoHelp label="タスクの共有と並び替えについて">
-              タスク設定はチーム共通です。日間・週間それぞれの並び順は、この管理画面でのみ変更できます。
-            </InfoHelp>
-          </div>
-          {showCreateButton ? (
-            <button
-              type="button"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-action text-on-action transition-colors hover:bg-action-hover"
-              onClick={onOpenCreate}
-              aria-label="追加"
-            >
-              <Plus size={16} aria-hidden="true" />
-            </button>
-          ) : null}
+        <div className="flex items-center gap-1 px-2 md:px-0">
+          <h2 className="text-lg font-semibold text-heading">タスク管理</h2>
+          <InfoHelp label="タスクの共有と並び替えについて">
+            タスク設定はチーム共通です。日間・週間それぞれの並び順は、この管理画面でのみ変更できます。
+          </InfoHelp>
         </div>
       </article>
 
-      <TaskItemsSection
-        tasks={dailyTasks}
-        taskType="daily"
-        isReordering={isReordering}
-        isUpdating={isUpdating}
-        onDelete={onDelete}
-        onReorder={onReorder}
-        onUpdate={onUpdate}
-      />
-      <TaskItemsSection
-        tasks={weeklyTasks}
-        taskType="weekly"
-        isReordering={isReordering}
-        isUpdating={isUpdating}
-        onDelete={onDelete}
-        onReorder={onReorder}
-        onUpdate={onUpdate}
-      />
-
-      <FormSheet
-        isOpen={isCreateOpen}
-        isSubmitting={isCreating}
-        submitFailed={createFailed}
-        title="タスクを追加"
-        submitLabel="追加する"
-        submitIcon={<Plus size={16} aria-hidden="true" />}
-        submitDisabled={!canCreate}
-        onClose={onCloseCreate}
-        onSubmit={() => {
-          return onCreate().then(onCloseCreate);
-        }}
-      >
-        <TaskCreateForm form={form} onFormChange={onFormChange} />
-      </FormSheet>
+      <TaskItemsSection tasks={dailyTasks} taskType="daily" {...actions} />
+      <TaskItemsSection tasks={weeklyTasks} taskType="weekly" {...actions} />
     </>
   );
 }

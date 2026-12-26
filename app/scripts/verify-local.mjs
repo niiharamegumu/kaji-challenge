@@ -145,7 +145,10 @@ try {
   const shell = await readFile(join(appDirectory, "dist/client/_shell.html"), "utf8");
   assert.match(shell, /<html\b/);
   assert.match(shell, /<script\b/);
-  assert((await readFile(join(appDirectory, "dist/client/sw.js"), "utf8")).includes("_shell.html"));
+  const worker = await readFile(join(appDirectory, "dist/client/sw.js"), "utf8");
+  assert(worker.includes("_shell.html"));
+  assert(worker.includes("icons/pwa-192x192.png"));
+  assert(!worker.includes("app.png"));
   await writeFile(
     join(appDirectory, ".dev.vars"),
     [

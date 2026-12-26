@@ -72,7 +72,8 @@ export default defineConfig(({ mode }) => {
               swDest: worker,
               globDirectory: "dist/client",
               globPatterns: ["**/*.{js,css,html,png,ico,webmanifest}"],
-              globIgnores: ["sw.js"],
+              // app.png はアイコン生成用の原本。オフラインでは生成済みアイコンだけを使う。
+              globIgnores: ["sw.js", "app.png"],
             });
           },
         },

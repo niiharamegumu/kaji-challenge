@@ -1,21 +1,9 @@
-import {
-  type CreateTaskRequest,
-  TaskType as TaskTypeValues,
-  type TaskType,
-} from "../../../lib/api/operations";
+import { type CreateTaskRequest, TaskType } from "../../../lib/api/operations";
 import {
   WEEKLY_REQUIRED_COMPLETIONS_PER_WEEK_MAX,
   WEEKLY_REQUIRED_COMPLETIONS_PER_WEEK_MIN,
 } from "../constants/tasks";
 import type { TaskFormState } from "../state/forms";
-
-export type { TaskType };
-
-export const TaskTypeConst = TaskTypeValues;
-
-function isWeeklyTaskType(type: TaskType) {
-  return type === TaskTypeConst.weekly;
-}
 
 export function getWeeklyRequiredCompletionsError(value: string) {
   const parsed = Number(value);
@@ -32,14 +20,14 @@ export function getWeeklyRequiredCompletionsError(value: string) {
 export function canSubmitTaskForm(form: TaskFormState) {
   return (
     form.title.trim().length > 0 &&
-    (!isWeeklyTaskType(form.type) ||
+    (form.type !== TaskType.weekly ||
       getWeeklyRequiredCompletionsError(form.requiredCompletionsPerWeek) == null)
   );
 }
 
 export function buildCreateTaskRequest(form: TaskFormState): CreateTaskRequest | { error: string } {
   let requiredCompletionsPerWeek: number | undefined;
-  if (isWeeklyTaskType(form.type)) {
+  if (form.type === TaskType.weekly) {
     const error = getWeeklyRequiredCompletionsError(form.requiredCompletionsPerWeek);
     if (error != null) {
       return { error };

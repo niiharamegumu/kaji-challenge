@@ -90,6 +90,29 @@ afterAll(async () => {
   await c?.close();
 });
 
+it("updates rows and counts expired reminders without returning their contents", async () => {
+  await c.db.run(sql`INSERT INTO reminders
+    (id, team_id, title, kind, start_date, created_at, updated_at)
+    VALUES
+      ('expired-a', ${teamId}, 'A', 'one_time', '2026-09-26', ${created}, ${created}),
+      ('expired-b', ${teamId}, 'B', 'one_time', '2026-09-27', ${created}, ${created})`);
+  const observed = observedDatabase();
+  const repo = observed.repository.forMember(teamId, userId);
+  await expect(
+    repo.UpdateTask({ ID: "missing", Title: "Updated", UpdatedAt: created }),
+  ).rejects.toMatchObject({
+    status: 409,
+    code: "task_changed",
+  });
+  await repo.UpdateReminder({ ID: "expired-a", Title: "Updated", UpdatedAt: created });
+  const removeExpired = () =>
+    repo.DeleteExpiredOneTimeRemindersByTeam({ TeamID: teamId, StartDate: week });
+  expect(await removeExpired()).toBe(2);
+  expect(await removeExpired()).toBe(0);
+  expect(observed.statements).toHaveLength(4);
+  for (const statement of observed.statements) expect(statement).not.toMatch(/\breturning\b/i);
+});
+
 it("reads only the current and next weekly settings instead of the entire history", async () => {
   const observed = observedDatabase();
   const repository = observed.repository.forMember(teamId, userId);
@@ -171,6 +194,7 @@ it("materializes reorder ranks once and uses an indexed join for a large list", 
     now: created,
   });
   const { query, parameters } = observed.statement();
+  expect(query).not.toMatch(/\breturning\b/i);
   const plan = await c.binding
     .prepare(`EXPLAIN QUERY PLAN ${query}`)
     .bind(...parameters)

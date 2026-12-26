@@ -3,7 +3,7 @@ export interface WeeklyRequirement {
   requiredCompletionsPerWeek: number;
 }
 
-export interface TaskRequirements {
+interface TaskRequirements {
   RequiredCompletionsPerWeek: number;
   WeeklyRequirements?: WeeklyRequirement[];
 }

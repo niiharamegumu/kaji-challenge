@@ -1,6 +1,6 @@
 const FLASH_STATUS_KEY = "kaji.flash.status";
 
-export type FlashStatus = {
+type FlashStatus = {
   message: string;
   kind: "info" | "login_success";
 };

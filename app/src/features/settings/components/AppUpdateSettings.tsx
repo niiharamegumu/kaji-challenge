@@ -37,7 +37,7 @@ export function AppUpdateSettings() {
         type="button"
         disabled={checking}
         onClick={() => void check()}
-        className="min-h-11 cursor-pointer rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-body transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
+        className="min-h-11 cursor-pointer rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-body transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60"
       >
         アップデートを確認
       </button>
