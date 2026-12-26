@@ -139,7 +139,7 @@ describe("SummaryPage", () => {
       title: "家事" + i,
       completed: false,
       penaltyPoints: 1,
-      completionSlots: [{ slot: 1 }],
+      completionSlots: [{ slot: 1, completed: false }],
     }));
     mockGetPenaltySummaryMonthly.mockResolvedValue({
       data: {
@@ -253,7 +253,7 @@ describe("SummaryPage", () => {
                 penaltyPoints: 2,
                 completed: false,
                 isDeleted: false,
-                completionSlots: [{ slot: 1 }],
+                completionSlots: [{ slot: 1, completed: false }],
               },
               {
                 taskId: "daily-past-completed",
@@ -265,6 +265,7 @@ describe("SummaryPage", () => {
                 completionSlots: [
                   {
                     slot: 1,
+                    completed: true,
                     actor: {
                       userId: "user-daily",
                       effectiveName: "花子",
@@ -288,14 +289,15 @@ describe("SummaryPage", () => {
                 completionSlots: [
                   {
                     slot: 1,
+                    completed: true,
                     actor: {
                       userId: "user-weekly-partial",
                       effectiveName: "次郎",
                       colorHex: "#9932CC",
                     },
                   },
-                  { slot: 2 },
-                  { slot: 3 },
+                  { slot: 2, completed: false },
+                  { slot: 3, completed: false },
                 ],
               },
               {
@@ -308,6 +310,7 @@ describe("SummaryPage", () => {
                 completionSlots: [
                   {
                     slot: 1,
+                    completed: true,
                     actor: {
                       userId: "user-weekly",
                       effectiveName: "太郎",
@@ -316,6 +319,7 @@ describe("SummaryPage", () => {
                   },
                   {
                     slot: 2,
+                    completed: true,
                     actor: {
                       userId: "user-weekly-2",
                       effectiveName: "次郎",
@@ -324,6 +328,7 @@ describe("SummaryPage", () => {
                   },
                   {
                     slot: 3,
+                    completed: true,
                     actor: {
                       userId: "user-weekly-3",
                       effectiveName: "三郎",
@@ -344,7 +349,7 @@ describe("SummaryPage", () => {
                 penaltyPoints: 2,
                 completed: false,
                 isDeleted: false,
-                completionSlots: [{ slot: 1 }],
+                completionSlots: [{ slot: 1, completed: false }],
               },
             ],
           },
@@ -407,7 +412,7 @@ describe("SummaryPage", () => {
               penaltyPoints: 1,
               completed: false,
               isDeleted: false,
-              completionSlots: [{ slot: 1 }],
+              completionSlots: [{ slot: 1, completed: false }],
             },
           ],
         })),
@@ -474,7 +479,7 @@ describe("SummaryPage", () => {
                 penaltyPoints: 2,
                 completed: false,
                 isDeleted: false,
-                completionSlots: [{ slot: 1 }],
+                completionSlots: [{ slot: 1, completed: false }],
               },
             ],
           },
@@ -488,7 +493,7 @@ describe("SummaryPage", () => {
                 penaltyPoints: 2,
                 completed: false,
                 isDeleted: false,
-                completionSlots: [{ slot: 1 }],
+                completionSlots: [{ slot: 1, completed: false }],
               },
             ],
           },
