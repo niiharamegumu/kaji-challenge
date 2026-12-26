@@ -54,13 +54,15 @@ eval "$(mise activate zsh)"
 
 シェル設定を変更しない場合は、各コマンドの先頭に `mise exec --` を付けます。例えば `cd app && mise exec -- bun run typecheck` です。詳細は [miseのセットアップ](https://mise.jdx.dev/getting-started) を参照してください。
 
-ホスト・CI/CD・DockerはNode.js `24.22.3`・Bun `1.4.4` に揃えています。[2026年11月11日のNode.jsセキュリティ修正](https://nodejs.org/en/blog/vulnerability/november-2026-security-releases)と[以前のBrotliのBun修正](https://github.com/oven-sh/bun/security/advisories/GHSA-663w-cv8g-jj2p)を含むバージョンです。Node.js・Bunを更新する際は、`mise.toml`・`app/package.json` の `engines` / `packageManager`・`app/Dockerfile.dev`・`.github/workflows/ci.yml`・`.github/workflows/deploy-production.yml`・`app/scripts/runtime-security-policy.mjs` のバージョンも揃えて検証してください。
+ホスト・CI/CD・Dockerは [Node.js `24.24.0`](https://nodejs.org/en/blog/release/v24.24.0) と [Bun `1.4.5`](https://bun.com/blog/bun-v1.4.5) に揃えています。Node.jsはHTTP/2とTLS、BunはHTTP/3とTLSなどのセキュリティ修正を含みます。Node.js・Bunを更新する際は、`mise.toml`・`app/package.json` の `engines` / `packageManager`・`app/Dockerfile.dev`・`.github/workflows/ci.yml`・`.github/workflows/deploy-production.yml`・`app/scripts/runtime-security-policy.mjs` のバージョンも揃えて検証してください。
 
-更新後は `mise install` を実行し、ホストの開発サーバーを修正版の環境で起動し直します。既存の開発コンテナは `docker compose build --pull app` と `docker compose up -d --force-recreate app` で作り直してください。単なるrestartでは古いNode.js・Bunが残ります。`cd app && mise exec -- bun run security:runtime` でNode.jsが `>=24.22.3 <25` を満たすことと、Node.js・Bunの実際のBrotli decoderを検証できます。依存導入・開発起動・build・配備・一括検証でもこのチェックを実行し、未修正runtimeを拒否します。以前のNode.js `24.22.1` はBrotliのバージョン表示が `1.2.0` のまま修正を含んでいたため、Brotliの表示だけでは判定しません。`bun audit` はnpm依存の監査であり、このruntime検証の代わりにはなりません。
+更新後は `mise install` を実行し、ホストの開発サーバーを修正版の環境で起動し直します。既存の開発コンテナは `docker compose build --pull app` と `docker compose up -d --force-recreate app` で作り直してください。単なるrestartでは古いNode.js・Bunが残ります。`cd app && mise exec -- bun run security:runtime` でNode.jsが `>=24.24.0 <25`、Bunが `>=1.4.5` を満たすことと、両方のBrotli decoderの動作を検証できます。依存導入・開発起動・build・配備・一括検証でもこのチェックを実行し、未修正runtimeを拒否します。以前のNode.js `24.22.1` はBrotliのバージョン表示が `1.2.0` のまま修正を含んでいたため、Brotliの表示だけでは判定しません。`bun audit` はnpm依存の監査であり、このruntime検証の代わりにはなりません。
 
 miseの `activate_aggressive` を有効にし、Homebrewなどの別のNode.jsがPATHにあってもプロジェクト指定を優先します。runtimeとnpm依存をまとめて確認するには `make security`（ホストでは `cd app && mise exec -- bun run security`）を実行してください。
 
-本番のCloudflare WorkersはCloudflare管理のruntimeです。Node.js/Bunのチェックは、その基盤の修正適用を証明するものではありません。2026年10月25日の調査では、ローカルのworkerd依存と公開最新版のソースにはBrotli `1.2.0.bcr.3` が残っており、修正済みとは判定していません。現在のアプリにはBrotli解凍APIの直接利用がなく、互換日 `2026-09-14`・`brotli_content_encoding` 無効の設定で、fetch応答がBrotli解凍されないことを隔離したローカルWorkerで確認しています。Brotli利用を追加する際は[workerdの依存](https://github.com/cloudflare/workerd/blob/v1.20261024.1/build/deps/gen/deps.MODULE.bazel)とCloudflareの修正状況を再確認してください。
+Cloudflareは本番Workersの[Brotli脆弱性への対応](https://github.com/cloudflare/workerd/issues/8004)を公表しています。ローカルでは、Wrangler・Miniflareが使う [workerd `1.20261217.1`](https://github.com/cloudflare/workerd/blob/v1.20261217.1/build/deps/gen/deps.MODULE.bazel) はBrotli `1.2.1` に更新済みです。Alchemyの `@alchemy.run/cloudflare-runtime` は [workerd `1.20261026.1`](https://github.com/cloudflare/workerd/blob/v1.20261026.1/build/deps/gen/deps.MODULE.bazel) に固定され、Brotli `1.2.0.bcr.3` が残ります。アプリはBrotli解凍APIを直接使わず、互換日 `2026-09-14` で `brotli_content_encoding` を有効にしていません。
+
+Miniflareの既存の固定先は [Undici `8.14.1`](https://github.com/nodejs/undici/releases/tag/v8.14.1) です。Wranglerと `@cloudflare/workers-utils` が直接使う `8.13.1` にはTLS検証やキャッシュ処理などの脆弱性が残ります。Cloudflare開発ツールの更新時は、監査結果に加えて各パッケージが実際に読み込む版も確認してください。
 
 ### アプリの設定と起動
 
