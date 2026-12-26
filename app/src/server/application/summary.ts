@@ -253,7 +253,7 @@ export async function monthlySummary(
       if (dailyTask) {
         const entry = dailyByTaskAndDate.get(`${task.ID}:${date}`);
         completed = !!entry;
-        completionSlots = [{ slot: 1, actor: entry && map.actor(entry) }];
+        completionSlots = [{ slot: 1, completed, actor: entry && map.actor(entry) }];
       } else {
         const entries = weeklyByTaskAndWeek.get(`${task.ID}:${week}`) ?? [];
         const required = requiredForWeek(task, week!);
