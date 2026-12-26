@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { ensureLatestPWARegistration, waitForPWARegistration } from "../../../app/pwa-register";
+import { waitForPWARegistration } from "../../../app/pwa-register";
 import {
   deletePushSubscription,
   getPushSubscriptionsMe,
@@ -115,7 +115,7 @@ export function usePushNotifications(setStatus: StatusSetter) {
       return;
     }
 
-    const registration = await ensureLatestPWARegistration();
+    const registration = await waitForPWARegistration();
     if (!active.current) return;
     if (registration == null) {
       setStatus("Service Worker の準備がまだ完了していません。");
