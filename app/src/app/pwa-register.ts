@@ -6,11 +6,7 @@ let registrationScheduled = false;
 let swRegistrationPromise: Promise<ServiceWorkerRegistration> | null = null;
 const updateChecks = new WeakMap<ServiceWorkerRegistration, Promise<void>>();
 
-const activateWorker = async (
-  registration: ServiceWorkerRegistration,
-  worker: ServiceWorker,
-  options?: { reload?: boolean },
-) => {
+const activateWorker = async (registration: ServiceWorkerRegistration, worker: ServiceWorker) => {
   await waitForInstallation(worker);
   if (navigator.serviceWorker.controller !== worker) {
     await new Promise<void>((resolve, reject) => {
@@ -39,9 +35,7 @@ const activateWorker = async (
     });
   }
 
-  if (options?.reload ?? true) {
-    window.location.reload();
-  }
+  window.location.reload();
 };
 
 function updateCandidate(registration: ServiceWorkerRegistration) {
@@ -176,33 +170,11 @@ export const waitForPWARegistration = async () => {
   if (!("serviceWorker" in navigator)) {
     return null;
   }
-  if (swRegistrationPromise != null) {
-    return swRegistrationPromise;
-  }
+  const registration = await swRegistrationPromise;
+  if (registration?.active) return registration;
   try {
     return await navigator.serviceWorker.ready;
   } catch {
     return null;
   }
-};
-
-export const ensureLatestPWARegistration = async () => {
-  const registration = await waitForPWARegistration();
-  if (registration == null) {
-    return null;
-  }
-  try {
-    await updateRegistration(registration);
-  } catch {
-    // Offline or transient network failures are expected here.
-  }
-  if (registration.waiting) {
-    await activateWorker(registration, registration.waiting, { reload: false });
-    try {
-      return await navigator.serviceWorker.ready;
-    } catch {
-      return registration;
-    }
-  }
-  return registration;
 };
