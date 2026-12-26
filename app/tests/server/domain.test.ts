@@ -36,11 +36,12 @@ describe("date and task rules", () => {
     ).toBe(valid);
   });
 
-  it("accepts the UI's null representation for uncompleted slots", () => {
-    expect(TaskCompletionSlotSchema.parse({ slot: 1, actor: null })).toEqual({
-      slot: 1,
-      actor: null,
-    });
+  it("requires completion state independently of the nullable actor", () => {
+    for (const completed of [false, true]) {
+      const slot = { slot: 1, completed, actor: null };
+      expect(TaskCompletionSlotSchema.parse(slot)).toEqual(slot);
+    }
+    expect(TaskCompletionSlotSchema.safeParse({ slot: 1, actor: null }).success).toBe(false);
     expect(TaskOverviewDailyTaskSchema.shape.completedBy.parse(null)).toBeNull();
   });
   it("uses midnight JST and Monday weeks across months", () => {
