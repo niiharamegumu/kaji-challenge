@@ -300,6 +300,25 @@ describe("App", () => {
     });
   });
 
+  it("keeps today's tasks accessible when the previous-month data fails and retries only that panel", async () => {
+    await withExpectedConsoleError(async () => {
+      mockGetMe.mockResolvedValue({
+        data: { user: { id: "u1", displayName: "Owner" }, memberships: [] },
+      });
+      mockSummary.mockRejectedValue(new Error("unavailable"));
+      render(<App />);
+      expect(await screen.findByRole("heading", { name: "日間タスク" })).toBeVisible();
+      expect(
+        await screen.findByText("前月のペナルティを取得できませんでした。", {}, { timeout: 5000 }),
+      ).toBeVisible();
+      expect(screen.queryByText("前月に発動したペナルティはありません。")).not.toBeInTheDocument();
+      mockSummary.mockResolvedValue({ data: { triggeredPenaltyRuleIds: [] } });
+      await userEvent.setup().click(screen.getByRole("button", { name: "再試行" }));
+      expect(await screen.findByText("前月に発動したペナルティはありません。")).toBeVisible();
+      expect(mockGetTaskOverview).toHaveBeenCalledOnce();
+    });
+  });
+
   it("shows weekly reminders on home after authentication", async () => {
     mockGetMe.mockResolvedValue({
       data: { user: { id: "u1", displayName: "Owner" }, memberships: [] },

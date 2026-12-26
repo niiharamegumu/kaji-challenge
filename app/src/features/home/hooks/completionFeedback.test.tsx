@@ -69,12 +69,12 @@ function fixture(): TaskOverviewResponse {
   };
 }
 function Probe({ status }: { status: (message: string) => void }) {
-  const { homeQuery } = useHomePageQueries();
+  const { home } = useHomePageQueries();
   const mutation = useToggleCompletionMutation(status, actor);
   return (
     <>
       <button onClick={() => mutation.toggleAllDaily()}>一括切り替え</button>
-      {homeQuery.data.dailyTasks.map((item) => (
+      {home.dailyTasks.map((item) => (
         <button
           key={item.task.id}
           onClick={() => mutation.toggle({ taskId: item.task.id, action: "toggle" })}
@@ -82,9 +82,9 @@ function Probe({ status }: { status: (message: string) => void }) {
           {item.task.id}:{item.completedToday ? "完了" : "未完了"}
         </button>
       ))}
-      <output>{homeQuery.data.weeklyTasks[0].weekCompletedCount}/3</output>
+      <output>{home.weeklyTasks[0].weekCompletedCount}/3</output>
       <output>
-        {homeQuery.data.weeklyTasks[0].completionSlots
+        {home.weeklyTasks[0].completionSlots
           .map((slot) => slot.actor?.effectiveName ?? "空")
           .join(",")}
       </output>
@@ -128,7 +128,7 @@ it.each([
   const { client, user } = setup();
   const pending = deferred<{ data: { completed: boolean; weeklyCompletedCount: number } }>();
   api.save.mockReturnValue(pending.promise);
-  const { result } = renderHook(() => useHomePageQueries().homeQuery.data, {
+  const { result } = renderHook(() => useHomePageQueries().home, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     ),
@@ -453,7 +453,7 @@ it("applies many pending completions with one traversal of the saved task list",
     });
   }
   taskReads = 0;
-  const { result } = renderHook(() => useHomePageQueries().homeQuery.data, {
+  const { result } = renderHook(() => useHomePageQueries().home, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     ),

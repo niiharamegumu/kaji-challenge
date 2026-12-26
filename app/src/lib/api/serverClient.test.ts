@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cancelTeamRequests } from "./serverClient";
-import { deleteTask, getPenaltySummaryMonthly, listTasks, patchMeNickname } from "./operations";
+import { cancelTeamRequests, consumeConfirmedCompletion } from "./serverClient";
+import {
+  postDailyTaskCompletions,
+  deleteTask,
+  getPenaltySummaryMonthly,
+  listTasks,
+  patchMeNickname,
+} from "./operations";
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("../../server/transport/operations.functions", () => ({ invokeOperation: invoke }));
 
@@ -29,6 +35,18 @@ describe("Server Function adapters", () => {
     expect((await second).headers.has("ETag")).toBe(false);
     resolve({ ok: true, data: { nickname: "first", effectiveName: "first" } });
     await first;
+  });
+  it("recognizes only confirmed completion IDs once, within the current team", async () => {
+    const id = crypto.randomUUID();
+    const body = { taskIds: ["one"], targetDate: "2026-10-01", action: "complete" as const };
+    invoke.mockResolvedValue({ ok: true, data: { skippedTaskIds: [] }, completionId: id });
+    await postDailyTaskCompletions(body);
+    expect(consumeConfirmedCompletion(crypto.randomUUID())).toBe(false);
+    expect(consumeConfirmedCompletion(id)).toBe(true);
+    expect(consumeConfirmedCompletion(id)).toBe(false);
+    await postDailyTaskCompletions(body);
+    cancelTeamRequests();
+    expect(consumeConfirmedCompletion(id)).toBe(false);
   });
   it("maps errors without retrying writes", async () => {
     invoke.mockResolvedValue({

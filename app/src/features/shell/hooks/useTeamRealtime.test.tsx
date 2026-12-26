@@ -4,8 +4,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PropsWithChildren } from "react";
 import { useTeamRealtime } from "./useTeamRealtime";
 import { queryKeys } from "../../../shared/query/queryKeys";
-vi.mock("../../../lib/api/serverClient", () => ({ cancelTeamRequests: vi.fn() }));
-import { cancelTeamRequests } from "../../../lib/api/serverClient";
+vi.mock("../../../lib/api/serverClient", () => ({
+  cancelTeamRequests: vi.fn(),
+  consumeConfirmedCompletion: vi.fn(),
+}));
+import { cancelTeamRequests, consumeConfirmedCompletion } from "../../../lib/api/serverClient";
 class Socket {
   static OPEN = 1;
   static CONNECTING = 0;
@@ -244,6 +247,49 @@ it("lets a reconnect supersede scoped notifications with a full refresh", async 
   hook.invalidate.mockClear();
   act(() => Socket.instances[0].open());
   expect(hook.invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.me });
+  expect(hook.invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.monthlySummary });
+  hook.unmount();
+});
+
+it("reconciles a notification delivered before its save response without losing another tab's month", async () => {
+  const hook = mount();
+  const id = crypto.randomUUID();
+  let finish!: () => void;
+  const mutation = hook.client.getMutationCache().build(hook.client, {
+    mutationFn: () =>
+      new Promise<void>((r) => {
+        finish = r;
+      }),
+  });
+  const notice = (id: string, month: string) =>
+    Socket.instances[0].message({
+      type: "team-changed",
+      changes: ["task-completions"],
+      completion: { id, month },
+    });
+  let execution: Promise<void>;
+  await act(async () => {
+    execution = mutation.execute(undefined);
+  });
+  act(() => {
+    notice(id, "2026-08");
+    notice(crypto.randomUUID(), "2026-07");
+    notice(crypto.randomUUID(), "2026-07");
+  });
+  expect(hook.invalidate).not.toHaveBeenCalled();
+  vi.mocked(consumeConfirmedCompletion).mockImplementation((value) => value === id);
+  await act(async () => {
+    finish();
+    await execution;
+  });
+  expect(hook.invalidate.mock.calls.map(([arg]) => arg?.queryKey)).toEqual([
+    queryKeys.home,
+    [...queryKeys.monthlySummary, "2026-07"],
+  ]);
+  hook.invalidate.mockClear();
+  act(() => notice(id, "2026-08"));
+  expect(hook.invalidate).not.toHaveBeenCalled();
+  act(() => Socket.instances[0].message({ type: "team-changed", changes: ["task-completions"] }));
   expect(hook.invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.monthlySummary });
   hook.unmount();
 });

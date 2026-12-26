@@ -3,7 +3,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useHomePageQueries } from "./useHomeQueries";
+import { useHomePageQueries, useHomePenalties } from "./useHomeQueries";
 
 const mockGetTaskOverview = vi.fn();
 const mockGetMonthlyPenaltyTotals = vi.fn();
@@ -35,15 +35,24 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function QueryProbe({ onRender }: { onRender?: () => void }) {
-  const { homeQuery, previousMonth, previousMonthPenaltySummaryQuery, penaltyRulesQuery } =
-    useHomePageQueries();
-  onRender?.();
+function PenaltyProbe({ month }: { month: string }) {
+  const { summary, rules } = useHomePenalties(month);
   return (
     <div>
-      {homeQuery.isSuccess ? "home-ready" : "home-pending"}:{previousMonth}:
-      {previousMonthPenaltySummaryQuery.data.totalPenalty}:{penaltyRulesQuery.data?.length ?? 0}
+      {month}:{summary.totalPenalty}:{rules.length}
     </div>
+  );
+}
+function QueryProbe({ onRender }: { onRender?: () => void }) {
+  const { previousMonth } = useHomePageQueries();
+  onRender?.();
+  return (
+    <>
+      <div>home-ready</div>
+      <Suspense fallback={<div>penalty-loading</div>}>
+        <PenaltyProbe month={previousMonth} />
+      </Suspense>
+    </>
   );
 }
 
@@ -88,9 +97,11 @@ describe("useHomePageQueries", () => {
     });
 
     home.resolve({ data: {} });
+    expect(await screen.findByText("home-ready")).toBeVisible();
+    expect(screen.getByText("penalty-loading")).toBeVisible();
     summary.resolve({ data: { totalPenalty: 3 } });
     rules.resolve({ data: { items: [] } });
-    expect(await screen.findByText("home-ready:2026-07:3:0")).toBeInTheDocument();
+    expect(await screen.findByText("2026-07:3:0")).toBeInTheDocument();
     expect(queryClient.getQueryData(details)).toEqual({ taskStatusByDate: [] });
   });
 
@@ -109,7 +120,7 @@ describe("useHomePageQueries", () => {
         </Suspense>
       </QueryClientProvider>,
     );
-    expect(await screen.findByText("home-ready:2026-07:3:0")).toBeInTheDocument();
+    expect(await screen.findByText("2026-07:3:0")).toBeInTheDocument();
     const initialRenders = onRender.mock.calls.length;
     await act(async () => {
       await queryClient.refetchQueries();

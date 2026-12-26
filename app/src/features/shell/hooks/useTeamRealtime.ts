@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { realtimeMessageSchema, type TeamChangeScope } from "../../../contracts/realtime";
+import { realtimeMessageSchema } from "../../../contracts/realtime";
 import {
-  refreshTeamState,
+  requestTeamRefresh,
+  cancelPendingRefresh,
   teamStateRefreshQueryKeys,
 } from "../../../shared/query/teamStateRefresh";
 import { queryKeys } from "../../../shared/query/queryKeys";
@@ -67,28 +68,6 @@ function startTeamRealtime({
   let socket: WebSocket | undefined;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS;
-  let refreshPending = false;
-  let refreshAll = false;
-  const pendingChanges = new Set<TeamChangeScope>();
-
-  // 再取得：保存中の楽観表示を守り、複数の通知は保存終了後の1回にまとめる。
-  function flushPendingRefresh() {
-    if (disposed || !refreshPending || queryClient.isMutating() > 0) return;
-
-    refreshPending = false;
-    const changes = refreshAll ? undefined : [...pendingChanges];
-    refreshAll = false;
-    pendingChanges.clear();
-    void refreshTeamState(queryClient, changes);
-  }
-
-  function requestRefresh(changes?: TeamChangeScope[]) {
-    if (disposed) return;
-    refreshPending = true;
-    if (changes === undefined) refreshAll = true;
-    else for (const change of changes) pendingChanges.add(change);
-    flushPendingRefresh();
-  }
 
   // 受信：接続メンバー一覧は置き換え、業務データの変更はAPIで読み直す。
   function handleMessage(event: MessageEvent) {
@@ -108,7 +87,7 @@ function startTeamRealtime({
         publishState(result.data.userIds, true);
         break;
       case "team-changed":
-        requestRefresh(result.data.changes);
+        requestTeamRefresh(queryClient, result.data);
         break;
     }
   }
@@ -116,7 +95,7 @@ function startTeamRealtime({
   function handleOpen() {
     if (disposed) return;
     reconnectDelayMs = INITIAL_RECONNECT_DELAY_MS;
-    requestRefresh();
+    requestTeamRefresh(queryClient);
   }
 
   function handleClose(event: CloseEvent) {
@@ -161,15 +140,14 @@ function startTeamRealtime({
   // アプリ・回線の復帰時は待ち時間を解除し、通知を取りこぼした状態も読み直す。
   function handleResume() {
     if (document.visibilityState === "hidden") return;
-    requestRefresh();
+    requestTeamRefresh(queryClient);
     if (reconnectTimer) clearTimeout(reconnectTimer);
     connect();
   }
 
   const unsubscribeMutations = queryClient.getMutationCache().subscribe((event) => {
     // 応答を失った保存も、自動再送せず最新データで確認する。
-    if (event.type === "updated" && event.action.type === "error") requestRefresh();
-    else flushPendingRefresh();
+    if (event.type === "updated" && event.action.type === "error") requestTeamRefresh(queryClient);
   });
 
   // 開始：ページ移動では作り直さず、所属・ユーザーが変わった場合だけ接続を切り替える。
@@ -182,6 +160,7 @@ function startTeamRealtime({
   return () => {
     disposed = true;
     onStateChange(null);
+    cancelPendingRefresh(queryClient);
     cancelTeamRequests();
     unsubscribeMutations();
     if (reconnectTimer) clearTimeout(reconnectTimer);

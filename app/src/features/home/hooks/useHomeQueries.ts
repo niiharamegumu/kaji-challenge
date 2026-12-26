@@ -3,6 +3,8 @@ import {
   useMutation,
   useMutationState,
   useQueryClient,
+  usePrefetchQuery,
+  useSuspenseQuery,
   useSuspenseQueries,
 } from "@tanstack/react-query";
 
@@ -18,7 +20,8 @@ import {
 } from "../../../lib/api/operations";
 import { penaltyRulesWithDeletedQueryOptions } from "../../../shared/query/monthlyPenaltyQueries";
 import { queryKeys } from "../../../shared/query/queryKeys";
-import { dateStringInJST } from "../../../shared/utils/dates";
+import { requestTeamRefresh } from "../../../shared/query/teamStateRefresh";
+import { dateStringInJST, endOfWeekDateKey } from "../../../shared/utils/dates";
 import { formatError } from "../../../shared/utils/errors";
 import { previousMonthKey } from "../utils/month";
 
@@ -32,6 +35,7 @@ type CompletionChange = {
   actor?: TaskCompletionActor;
   completed: boolean;
   count: number;
+  weekly?: true;
 };
 type CompletionMutation =
   | CompletionChange
@@ -143,6 +147,7 @@ function completionChange(
     const completed = weekly.weekCompletedCount === 0;
     return {
       ...common,
+      weekly: true,
       action: completed ? "complete" : "incomplete",
       completed,
       count: completed ? 1 : 0,
@@ -152,7 +157,7 @@ function completionChange(
   const action = intent.action === "decrement" ? "decrement" : "increment";
   const delta = action === "increment" ? 1 : -1;
   const count = Math.max(0, Math.min(required, weekly.weekCompletedCount + delta));
-  return { ...common, action, count, completed: count >= required };
+  return { ...common, weekly: true, action, count, completed: count >= required };
 }
 
 function usePendingCompletions() {
@@ -179,23 +184,27 @@ export const previousMonthPenaltySummaryQueryOptions = (
 export function useHomePageQueries() {
   const pendingCompletions = usePendingCompletions();
   const previousMonth = previousMonthKey(dateStringInJST().slice(0, 7));
-  const [homeQuery, previousMonthPenaltySummaryQuery, penaltyRulesQuery] = useSuspenseQueries({
-    queries: [
-      homeQueryOptions,
-      previousMonthPenaltySummaryQueryOptions(previousMonth),
-      penaltyRulesWithDeletedQueryOptions,
-    ],
-  });
-
+  // 一覧の取得中にも並列で開始する。待ち合わせとエラー表示はペナルティ欄だけで行う。
+  usePrefetchQuery(previousMonthPenaltySummaryQueryOptions(previousMonth));
+  usePrefetchQuery(penaltyRulesWithDeletedQueryOptions);
+  const homeQuery = useSuspenseQuery(homeQueryOptions);
+  const pendingTaskIds = new Set<string>();
+  for (const change of pendingCompletions) {
+    if (change.action === "complete" || change.action === "incomplete")
+      pendingTaskIds.add(change.taskId);
+  }
   return {
-    homeQuery: {
-      data: applyChanges(homeQuery.data, pendingCompletions),
-      isSuccess: homeQuery.isSuccess,
-    },
+    home: applyChanges(homeQuery.data, pendingCompletions),
     previousMonth,
-    previousMonthPenaltySummaryQuery,
-    penaltyRulesQuery,
+    pendingTaskIds,
   };
+}
+
+export function useHomePenalties(month: string) {
+  const [summary, rules] = useSuspenseQueries({
+    queries: [previousMonthPenaltySummaryQueryOptions(month), penaltyRulesWithDeletedQueryOptions],
+  });
+  return { summary: summary.data, rules: rules.data };
 }
 
 export function useToggleCompletionMutation(
@@ -203,7 +212,6 @@ export function useToggleCompletionMutation(
   actor?: TaskCompletionActor,
 ) {
   const queryClient = useQueryClient();
-  const pending = usePendingCompletions();
 
   const mutation = useMutation({
     mutationKey: completionMutationKey,
@@ -238,19 +246,14 @@ export function useToggleCompletionMutation(
     onError: async (error) => {
       setStatus(`更新失敗: ${formatError(error)}`);
     },
-    onSettled: () => {
-      // 一連のタップが落ち着いてから同期し、各タップごとの全体再取得を避ける。
-      if (queryClient.isMutating({ mutationKey: completionMutationKey }) === 1) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.home });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.monthlySummary });
-      }
+    onSettled: (_data, _error, input) => {
+      const date =
+        "taskId" in input && input.weekly ? endOfWeekDateKey(input.targetDate) : input.targetDate;
+      requestTeamRefresh(queryClient, { savedMonth: date.slice(0, 7) });
     },
   });
 
   return {
-    pendingTaskIds: pending
-      .filter((change) => change.action === "complete" || change.action === "incomplete")
-      .map((change) => change.taskId),
     toggleAllDaily: () => {
       const home = queryClient.getQueryData<TaskOverviewResponse>(queryKeys.home);
       if (!home || home.dailyTasks.length === 0) return;

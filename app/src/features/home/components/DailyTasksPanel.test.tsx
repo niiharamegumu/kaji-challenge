@@ -91,13 +91,15 @@ describe("DailyTasksPanel", () => {
       onToggle: vi.fn(),
       onToggleAll,
     };
-    const { rerender } = render(<DailyTasksPanel {...props} pendingTaskIds={["task-1"]} />);
+    const { rerender } = render(
+      <DailyTasksPanel {...props} pendingTaskIds={new Set(["task-1"])} />,
+    );
     const button = screen.getByRole("button", { name: "すべて完了" });
     expect(button).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(button);
     expect(onToggleAll).not.toHaveBeenCalled();
 
-    rerender(<DailyTasksPanel {...props} pendingTaskIds={["weekly-1"]} />);
+    rerender(<DailyTasksPanel {...props} pendingTaskIds={new Set(["weekly-1"])} />);
     expect(button).toHaveAttribute("aria-disabled", "false");
   });
 
@@ -113,7 +115,7 @@ describe("DailyTasksPanel", () => {
     await user.keyboard("{Enter}");
     expect(onToggleAll).toHaveBeenCalledTimes(1);
 
-    rerender(<DailyTasksPanel {...props} items={items} pendingTaskIds={["task-1"]} />);
+    rerender(<DailyTasksPanel {...props} items={items} pendingTaskIds={new Set(["task-1"])} />);
     expect(button).not.toBeDisabled();
     expect(button).toHaveFocus();
     await user.keyboard("{Enter}");
