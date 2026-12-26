@@ -59,9 +59,9 @@ function fixture(): TaskOverviewResponse {
         weekCompletedCount: 1,
         requiredCompletionsPerWeek: 3,
         completionSlots: [
-          { slot: 1, actor: { userId: "other", effectiveName: "別の人" } },
-          { slot: 2 },
-          { slot: 3 },
+          { slot: 1, completed: true, actor: { userId: "other", effectiveName: "別の人" } },
+          { slot: 2, completed: false },
+          { slot: 3, completed: false },
         ],
       },
     ],
@@ -70,7 +70,7 @@ function fixture(): TaskOverviewResponse {
 }
 function Probe({ status }: { status: (message: string) => void }) {
   const { home } = useHomePageQueries();
-  const mutation = useToggleCompletionMutation(status, actor);
+  const mutation = useToggleCompletionMutation(home.today, status, actor);
   return (
     <>
       <button onClick={() => mutation.toggleAllDaily()}>一括切り替え</button>
@@ -85,7 +85,7 @@ function Probe({ status }: { status: (message: string) => void }) {
       <output>{home.weeklyTasks[0].weekCompletedCount}/3</output>
       <output>
         {home.weeklyTasks[0].completionSlots
-          .map((slot) => slot.actor?.effectiveName ?? "空")
+          .map((slot) => (slot.completed ? (slot.actor?.effectiveName ?? "完了者不明") : "空"))
           .join(",")}
       </output>
       <button onClick={() => mutation.toggle({ taskId: "W", action: "increment" })}>増やす</button>
@@ -273,6 +273,69 @@ it("refreshes a previous day's task overview before allowing a bulk update", asy
   ]);
 });
 
+it.each([
+  ["A:完了", "A:未完了", "A", "complete"],
+  ["減らす", "増やす", "W", "increment"],
+])(
+  "refreshes a Sunday overview before accepting the Monday action for %s",
+  async (staleButton, currentButton, taskId, action) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-11T14:59:59Z"));
+    const sunday = fixture();
+    sunday.dailyTasks[0].completedToday = true;
+    sunday.elapsedDaysInWeek = 7;
+    const { client, status, user } = setup(sunday);
+    const refresh = deferred<{ data: TaskOverviewResponse }>();
+    api.load.mockReturnValueOnce(refresh.promise);
+
+    vi.setSystemTime(new Date("2026-01-11T15:00:00Z"));
+    await user.click(screen.getByRole("button", { name: staleButton }));
+    expect(status).toHaveBeenCalledWith(expect.stringContaining("日付が変わりました"));
+    expect(api.load).toHaveBeenCalledOnce();
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.bulk).not.toHaveBeenCalled();
+
+    const monday = fixture();
+    monday.elapsedDaysInWeek = 1;
+    monday.weeklyTasks[0].weekCompletedCount = 0;
+    monday.weeklyTasks[0].completionSlots = [1, 2, 3].map((slot) => ({ slot, completed: false }));
+    await act(async () => refresh.resolve({ data: monday }));
+    expect(await screen.findByText("0/3")).toBeVisible();
+    expect(api.save).not.toHaveBeenCalled();
+    api.save.mockResolvedValueOnce({ data: { completed: taskId === "A" } });
+    await user.click(screen.getByRole("button", { name: currentButton }));
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(api.save.mock.calls).toEqual([[taskId, { targetDate: "2026-01-12", action }]]);
+  },
+);
+
+it("blocks taps on yesterday's rendered overview while today's cache update is being delivered", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-01-11T14:59:59Z"));
+  const yesterday = fixture();
+  yesterday.dailyTasks[0].completedToday = true;
+  const { client, status, user } = setup(yesterday);
+  const staleButton = screen.getByRole("button", { name: "A:完了" });
+  const bulkButton = screen.getByRole("button", { name: "一括切り替え" });
+
+  vi.setSystemTime(new Date("2026-01-11T15:00:00Z"));
+  act(() => {
+    client.setQueryData(queryKeys.home, fixture());
+    fireEvent.click(staleButton);
+    fireEvent.click(bulkButton);
+  });
+  const currentButton = await screen.findByRole("button", { name: "A:未完了" });
+  expect(status).toHaveBeenCalledWith(expect.stringContaining("日付が変わりました"));
+  expect(api.load).not.toHaveBeenCalled();
+  expect(api.save).not.toHaveBeenCalled();
+  expect(api.bulk).not.toHaveBeenCalled();
+
+  api.save.mockResolvedValueOnce({ data: { completed: true } });
+  await user.click(currentButton);
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  expect(api.save.mock.calls).toEqual([["A", { targetDate: "2026-01-12", action: "complete" }]]);
+});
+
 it("shows completion before the response, rejects duplicate taps, and keeps other pending changes on failure", async () => {
   const a = deferred<never>(),
     b = deferred<never>();
@@ -327,6 +390,44 @@ it("keeps confirmed completion without waiting for the home refetch", async () =
   ).toEqual(actor);
 });
 
+it("keeps a daily task's unknown actor when it was already completed during a save", async () => {
+  const saved = deferred<{ data: { completed: boolean } }>();
+  api.save.mockReturnValueOnce(saved.promise);
+  const { client, user } = setup();
+  await user.click(screen.getByRole("button", { name: "A:未完了" }));
+  const refreshed = fixture();
+  refreshed.dailyTasks[0] = { ...refreshed.dailyTasks[0], completedToday: true, completedBy: null };
+  act(() => client.setQueryData(queryKeys.home, refreshed));
+  const { result } = renderHook(() => useHomePageQueries().home.dailyTasks[0], {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+  expect(result.current).toMatchObject({ completedToday: true, completedBy: null });
+  await act(async () => saved.resolve({ data: { completed: true } }));
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  expect(result.current).toMatchObject({ completedToday: true, completedBy: null });
+});
+
+it("assigns only the new weekly slot to the current user when a completed slot has no actor", async () => {
+  const home = fixture();
+  home.weeklyTasks[0].completionSlots[0].actor = null;
+  const saved = deferred<{ data: { completed: boolean } }>();
+  api.save.mockReturnValueOnce(saved.promise);
+  const { client, user } = setup(home);
+  await user.click(screen.getByRole("button", { name: "増やす" }));
+  expect(await screen.findByText("完了者不明,自分,空")).toBeVisible();
+  await act(async () => saved.resolve({ data: { completed: false } }));
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  expect(
+    client.getQueryData<TaskOverviewResponse>(queryKeys.home)?.weeklyTasks[0].completionSlots,
+  ).toEqual([
+    { slot: 1, completed: true, actor: null },
+    { slot: 2, completed: true, actor },
+    { slot: 3, completed: false },
+  ]);
+});
+
 it("previews weekly increment and decrement while preserving the other member's slot", async () => {
   const saved = deferred<never>();
   api.save.mockReturnValue(saved.promise);
@@ -348,7 +449,10 @@ it("previews weekly increment and decrement while preserving the other member's 
   expect(await screen.findByText("別の人,空,空")).toBeVisible();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 it("sends explicit states for a once-weekly task and ignores taps while saving", async () => {
   const completed = deferred<{ data: { completed: boolean; weeklyCompletedCount: number } }>();
@@ -360,7 +464,7 @@ it("sends explicit states for a once-weekly task and ignores taps while saving",
     home.weeklyTasks[0].requiredCompletionsPerWeek = 1;
     home.weeklyTasks[0].task.requiredCompletionsPerWeek = 1;
     home.weeklyTasks[0].weekCompletedCount = 0;
-    home.weeklyTasks[0].completionSlots = [{ slot: 1 }];
+    home.weeklyTasks[0].completionSlots = [{ slot: 1, completed: false }];
     client.setQueryData(queryKeys.home, home);
   });
 
@@ -393,6 +497,7 @@ it("accepts three weekly taps before any response and tolerates out-of-order res
     home.weeklyTasks[0].weekCompletedCount = 0;
     home.weeklyTasks[0].completionSlots = home.weeklyTasks[0].completionSlots.map((slot) => ({
       slot: slot.slot,
+      completed: false,
     }));
     client.setQueryData(queryKeys.home, home);
   });
