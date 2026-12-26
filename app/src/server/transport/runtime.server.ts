@@ -1,4 +1,4 @@
-import type { TeamChangeScope } from "../../contracts/realtime";
+import type { TeamChangeScope, CompletionNotice } from "../../contracts/realtime";
 import { env, waitUntil } from "cloudflare:workers";
 import { createDatabase } from "../infrastructure/database";
 import { createAuth } from "../infrastructure/auth";
@@ -30,7 +30,8 @@ export function notifyChanges(
   bindings: RuntimeBindings,
   teamIds: string[],
   changes?: TeamChangeScope[],
+  completion?: CompletionNotice,
 ) {
   // Cloudflare公式のwaitUntilで、HTTP応答後も通知の実行を継続する。
-  waitUntil(notifyTeams(bindings, teamIds, changes));
+  waitUntil(notifyTeams(bindings, teamIds, changes, completion));
 }

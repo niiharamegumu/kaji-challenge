@@ -9,6 +9,7 @@ import { operationError } from "./operation-error";
 export type WireResult =
   | {
       ok: true;
+      completionId?: string;
       data: z.output<(typeof responseSchemas)[keyof typeof responseSchemas]>;
     }
   | {
@@ -52,10 +53,19 @@ export const invokeOperation = createServerFn({ method: "POST" })
           },
         );
         // D1の保存はここで完了済み。通知はwaitUntilで実行し、HTTP応答を待たせない。
-        if (result.changedTeams.length)
-          notifyChanges(runtime.bindings, result.changedTeams, operationChanges[input.operation]);
+        const completion = result.completionMonth
+          ? { month: result.completionMonth, id: crypto.randomUUID() }
+          : undefined;
+        if (result.changedTeams.length) {
+          notifyChanges(
+            runtime.bindings,
+            result.changedTeams,
+            operationChanges[input.operation],
+            completion,
+          );
+        }
         const validated = responseSchemas[input.operation].parse(result.data);
-        return { ok: true, data: validated };
+        return { ok: true, data: validated, ...(completion && { completionId: completion.id }) };
       });
     } catch (error) {
       const mapped = operationError(error);

@@ -16,3 +16,15 @@ it("classifies every write for notifications and leaves reads without notificati
 it("accepts old unscoped messages for rolling deployments and scheduled jobs", () => {
   expect(realtimeMessageSchema.parse({ type: "team-changed" })).toEqual({ type: "team-changed" });
 });
+
+it("accepts scoped completion acknowledgements and rejects invalid metadata", () => {
+  const base = { type: "team-changed", changes: ["task-completions"] };
+  const completion = { month: "2026-10", id: crypto.randomUUID() };
+  expect(realtimeMessageSchema.parse({ ...base, completion })).toEqual({ ...base, completion });
+  for (const invalid of [
+    { ...completion, id: "invalid" },
+    { ...completion, month: "2026-13" },
+  ]) {
+    expect(realtimeMessageSchema.safeParse({ ...base, completion: invalid }).success).toBe(false);
+  }
+});

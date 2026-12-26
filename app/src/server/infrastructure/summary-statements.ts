@@ -13,6 +13,7 @@ type SummaryOptions = {
   month: string;
   ensureCoverage: boolean;
   closeMonth?: boolean;
+  openPeriodOnly?: boolean;
   access: SQL;
 };
 
@@ -47,7 +48,6 @@ export function summaryStatements(db: Database, options: SummaryOptions) {
     eq(summaries.month_start, start),
     allowed,
   );
-  const coverageDates = ensureCoverage ? monthCoverageDates(start, end) : [];
 
   const createSummary = db
     .insert(summaries)
@@ -55,15 +55,16 @@ export function summaryStatements(db: Database, options: SummaryOptions) {
     .onConflictDoNothing();
 
   // 日付ごとにSQLを増やさず、月内の不足した締め記録を1文で補う。
-  const fillCloseRuns = db
-    .insert(closeRuns)
-    .select(sql`
+  const fillCloseRuns = () =>
+    db
+      .insert(closeRuns)
+      .select(sql`
       SELECT ${teamId}, json_extract(value, '$.scope'), json_extract(value, '$.date'),
              strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      FROM json_each(${JSON.stringify(coverageDates)})
+      FROM json_each(${JSON.stringify(monthCoverageDates(start, end))})
       WHERE ${allowed}
     `)
-    .onConflictDoNothing();
+      .onConflictDoNothing();
 
   // JSTの期間終了時点で有効な家事だけを対象に、DBの現在の完了記録から再計算する。
   const penaltyBase = (type: "daily" | "weekly") => {
@@ -109,6 +110,9 @@ export function summaryStatements(db: Database, options: SummaryOptions) {
     .set({ daily_penalty_total: dailyPenalty, weekly_penalty_total: weeklyPenalty })
     .where(summaryScope);
 
+  // 定期締めでは呼び出し側が期間を登録済みで、締め済みの月は更新対象外。
+  if (options.openPeriodOnly) return [createSummary, updateTotals] as const;
+
   // 未締めの月は表示時にルールを評価する。締める月と締め済みの過去修正だけ保存する。
   const clearTriggeredRules = db.delete(triggered).where(sql`
     team_id = ${teamId} AND month_start = ${start} AND ${allowed}
@@ -133,7 +137,7 @@ export function summaryStatements(db: Database, options: SummaryOptions) {
 
   const statements = [
     createSummary,
-    fillCloseRuns,
+    ...(ensureCoverage ? [fillCloseRuns()] : []),
     updateTotals,
     clearTriggeredRules,
     insertTriggeredRules,

@@ -1,4 +1,4 @@
-import type { TeamChangeScope } from "../../contracts/realtime";
+import type { TeamChangeScope, CompletionNotice } from "../../contracts/realtime";
 import type { RuntimeBindings } from "./runtime.server";
 
 export async function connectRealtime(
@@ -39,11 +39,12 @@ export async function notifyTeams(
   bindings: RuntimeBindings,
   teamIds: string[],
   changes?: TeamChangeScope[],
+  completion?: CompletionNotice,
 ): Promise<void> {
   await Promise.all(
     [...new Set(teamIds)].map(async (teamId) => {
       try {
-        await bindings.TEAM_REALTIME.getByName(teamId).notify(changes);
+        await bindings.TEAM_REALTIME.getByName(teamId).notify(changes, completion);
       } catch {
         console.error(JSON.stringify({ event: "team_notification_failed", teamId }));
       }

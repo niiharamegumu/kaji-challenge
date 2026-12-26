@@ -5,6 +5,7 @@ vi.mock("cloudflare:workers", () => ({
 }));
 vi.mock("../../src/server/transport/realtime.server", () => ({ notifyTeams: mocks.notify }));
 import { sql } from "drizzle-orm";
+import { todayJST } from "../../src/server/domain/dates";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { operationSchema, responseSchemas } from "../../src/contracts/operations";
 import { provisionUser } from "../../src/server/application/provision-user";
@@ -198,7 +199,7 @@ describe("transport transaction with D1", () => {
     expect(result).toMatchObject({ ok: true, data: { title: "Transport task" } });
     expect(result).not.toHaveProperty("state");
     expect(await connection.repository.ListTasksByTeamID(teamId)).toHaveLength(1);
-    expect(mocks.notify).toHaveBeenCalledWith(expect.anything(), [teamId], ["tasks"]);
+    expect(mocks.notify).toHaveBeenCalledWith(expect.anything(), [teamId], ["tasks"], undefined);
   });
   it("returns a safe error on malformed output without claiming that committed data was rolled back", async () => {
     const parse = vi.spyOn(responseSchemas.postTask, "parse").mockImplementationOnce(() => {
@@ -300,6 +301,29 @@ describe("transport transaction with D1", () => {
     expect(listed).toMatchObject({ ok: true });
     expect(JSON.stringify(listed)).not.toContain(foreign.task);
     expect(await connection.repository.ListTasksByTeamID(foreign.team)).toHaveLength(1);
+  });
+
+  it("pairs the completion response with its notification without putting IDs into the DTO", async () => {
+    const created = await request();
+    if (!created.ok) throw new Error("Task creation failed");
+    const taskId = responseSchemas.postTask.parse(created.data).id;
+    const targetDate = todayJST(new Date());
+    const result = await mocks.handler({
+      data: {
+        operation: "postTaskCompletion",
+        params: { taskId },
+        body: { targetDate, action: "complete" },
+      },
+    });
+    if (!result.ok) throw new Error("Completion failed");
+    expect(result.completionId).toEqual(expect.any(String));
+    expect(result.data).not.toHaveProperty("completionId");
+    expect(mocks.notify).toHaveBeenLastCalledWith(
+      expect.anything(),
+      [teamId],
+      ["task-completions"],
+      { month: targetDate.slice(0, 7), id: result.completionId },
+    );
   });
 
   it.each(["revoked", "expired", "wrong session owner"])(

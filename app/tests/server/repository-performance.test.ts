@@ -236,6 +236,7 @@ it("saves or clears 500 daily completions with a fixed number of statements", as
       skippedTaskIds: [],
     });
     expect(result.changedTeams).toEqual([teamId]);
+    expect(result.completionMonth).toBe("2026-10");
     // Membership resolution, write, eligible IDs, final access check.
     expect(observed.statements).toHaveLength(4);
     return c.repository.ListTaskCompletionDailyByTeamAndDate({
@@ -353,3 +354,62 @@ it("prepends tasks without shifting existing keys until the first key is exhaust
   const ordered = (await repo.ListTasksByTeamID(teamId)).filter((task) => task.Type === "weekly");
   expect(ordered.map((task) => task.ID)).toEqual(["prepend-c", "prepend-b", "prepend-a", taskId]);
 });
+
+it("reads only the reordered type and only IDs and types before saving", async () => {
+  const id = crypto.randomUUID();
+  await c.db.insert(user).values({ id, name: "Reorder", email: id + "@example.com" });
+  await provisionUser(c.repository, id, new Date(created));
+  const team = (await c.repository.ListMembershipsByUserID(id))[0].TeamID;
+  const daily = ["order-a", "order-b", "order-c"];
+  const weekly = Array.from({ length: 200 }, (_, i) => "week-other-" + i);
+  for (const [type, ids] of [
+    ["daily", daily],
+    ["weekly", weekly],
+  ] as const) {
+    await c.db.run(sql`INSERT INTO tasks
+    (id,team_id,title,type,penalty_points,required_completions_per_week,sort_key,created_at,updated_at)
+    SELECT value,${team},value,${type},0,1,(CAST(key AS INTEGER)+1)*100,${created},${created}
+    FROM json_each(${JSON.stringify(ids)})`);
+  }
+  const observed = observedDatabase();
+  const repo = observed.repository.forMember(team, id);
+  expect(await repo.ListReorderGroup(team, taskId)).toEqual([]);
+  const group = await repo.ListReorderGroup(team, daily[0]);
+  expect(group).toEqual(expect.arrayContaining(daily.map((ID) => ({ ID, Type: "daily" }))));
+  expect(group).toHaveLength(3);
+  expect(
+    await repo.ListTasksByTeamID(team, { fromWeek: week, includeNext: true }, "daily"),
+  ).toHaveLength(3);
+  observed.statements.length = 0;
+  const reorder = (taskIds: string[]) =>
+    executeOperation(
+      observed.repository,
+      operationSchema.parse({ operation: "postTasksReorder", body: { taskIds } }),
+      { userId: id, now: new Date("2026-10-03T03:00:00Z"), vapidPublicKey: "" },
+    );
+  const reversed = [...daily].reverse();
+  const result = await reorder(reversed);
+  expect(responseSchemas.postTasksReorder.parse(result.data).items.map((t) => t.id)).toEqual(
+    reversed,
+  );
+  expect(observed.statements).toHaveLength(5);
+  expect(observed.statements[1]).not.toMatch(/weekly_requirements|title|notes/i);
+  expect(observed.statements[3]).toMatch(/"tasks"\."type"\s*=\s*\?/i);
+  await expect(reorder([taskId])).rejects.toMatchObject({ status: 404 });
+  await expect(reorder([daily[0], weekly[0], daily[1]])).rejects.toMatchObject({ status: 400 });
+  await expect(reorder([daily[0], daily[0], daily[1]])).rejects.toMatchObject({ status: 400 });
+});
+
+it.each(["day", "week"] as const)(
+  "uses three statements to close an open %s without filling or rewriting triggered rules",
+  async (scope) => {
+    const observed = observedDatabase();
+    const date = "2024-03-04";
+    expect(await observed.repository.ClosePeriod(teamId, scope, date)).toBe(true);
+    expect(observed.statements).toHaveLength(3);
+    expect(observed.statements.join(" ")).not.toMatch(
+      /monthly_penalty_summary_triggered_rules|json_each/i,
+    );
+    expect(await observed.repository.ClosePeriod(teamId, scope, date)).toBe(false);
+  },
+);

@@ -89,3 +89,16 @@ it("starts a new week at Monday JST without deleting the previous week's history
   const previous = responseSchemas.getTaskOverview.parse(await run("getTaskOverview", initialTime));
   expect(previous.weeklyTasks.find((item) => item.task.id === taskId)?.weekCompletedCount).toBe(3);
 });
+
+it("notifies the month containing Sunday when a week's completion crosses months", async () => {
+  const result = await executeOperation(
+    connection.repository,
+    operationSchema.parse({
+      operation: "postTaskCompletion",
+      params: { taskId },
+      body: { targetDate: "2026-09-30", action: "increment" },
+    }),
+    { userId, now: new Date("2026-09-30T03:00:00Z"), vapidPublicKey: "" },
+  );
+  expect(result.completionMonth).toBe("2026-10");
+});
