@@ -16,7 +16,7 @@ function closingRepository(overrides: Partial<Repository> = {}) {
   return {
     ListTeamIDsForClose: vi.fn(async () => ["team-a"]),
     DeleteExpiredOneTimeRemindersByTeam: vi.fn(async () => 0),
-    GetLatestCloseRunTargetDate: vi.fn(async () => "2026-10-22"),
+    ListCloseRunGaps: vi.fn(async () => [{ StartDate: "2026-10-23", EndDate: "2026-10-25" }]),
     GetEarliestTaskCreatedAtByTeam: vi.fn(async () => ""),
     ClosePeriod: vi.fn(async () => true),
     ...overrides,
@@ -36,8 +36,9 @@ describe("closing notifications", () => {
         return true;
       });
       const repository = closingRepository({
-        GetLatestCloseRunTargetDate: async ({ Scope }) =>
-          Scope === "close_day" ? "2026-10-24" : "2026-10-12",
+        ListCloseRunGaps: async ({ LastDuePeriod }) => [
+          { StartDate: LastDuePeriod, EndDate: LastDuePeriod },
+        ],
         ClosePeriod: closePeriod,
       });
       const notify = vi.fn(async () => {});
@@ -73,7 +74,7 @@ describe("closing notifications", () => {
   it("notifies reminder removal even when the team has no task history", async () => {
     const repository = closingRepository({
       DeleteExpiredOneTimeRemindersByTeam: vi.fn(async () => 1),
-      GetLatestCloseRunTargetDate: vi.fn(async () => ""),
+      ListCloseRunGaps: vi.fn(async () => []),
     });
     const notify = vi.fn(async () => {});
     await closeOutstanding(repository, "day", now, notify);
