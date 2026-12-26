@@ -122,6 +122,22 @@ describe("SettingsPage", () => {
     cleanup();
   });
 
+  it("starts invite and push reads only when their categories open", async () => {
+    const user = userEvent.setup();
+    mockGetTeamCurrentInvite.mockReturnValue(new Promise(() => {}));
+    renderWithProviders(<SettingsPage />);
+    expect(await screen.findByRole("textbox", { name: "ニックネーム" })).toBeVisible();
+    expect(mockGetTeamCurrentInvite).not.toHaveBeenCalled();
+    expect(mockGetPushSubscriptionsMe).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /^チーム/ }));
+    expect(mockGetTeamCurrentInvite).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox", { name: "チーム名" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /^通知/ }));
+    expect(mockGetPushSubscriptionsMe).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: /^プロフィール/ }));
+    expect(screen.getByRole("textbox", { name: "ニックネーム" })).toBeVisible();
+  });
+
   it("keeps unsaved profile and team fields when switching categories", async () => {
     const user = userEvent.setup();
     renderWithProviders(<SettingsPage />);

@@ -45,9 +45,10 @@ it.each(["/tasks", "/penalties", "/settings", "/calendar"])(
         : path === "/penalties"
           ? [api.rules]
           : path === "/settings"
-            ? [api.members, api.invite]
+            ? [api.members]
             : [api.definitions, api.reminders];
     for (const request of expected) expect(request).toHaveBeenCalledTimes(1);
+    expect(api.invite).not.toHaveBeenCalled();
     await loading;
     client.clear();
   },

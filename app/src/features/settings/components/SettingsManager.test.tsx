@@ -1,19 +1,19 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { InviteCodeIssueSection } from "./SettingsSections";
 import { SettingsManager } from "./SettingsManager";
 
 vi.mock("../../push", () => ({ PushNotificationsSection: () => null }));
 
 const props: ComponentProps<typeof SettingsManager> = {
   identityKey: "user:team",
-  invite: null,
+  invitePanel: null,
   joinCode: "",
   members: [],
   nickname: "",
   colorHex: "#112233",
   teamName: "Team",
-  isCreatingInvite: false,
   isJoiningTeam: false,
   isLeavingTeam: false,
   isSavingNickname: false,
@@ -23,7 +23,6 @@ const props: ComponentProps<typeof SettingsManager> = {
   onNicknameChange: vi.fn(),
   onColorHexChange: vi.fn(),
   onTeamNameChange: vi.fn(),
-  onCreateInvite: vi.fn(),
   onJoinTeam: vi.fn(),
   onLeaveTeam: vi.fn(),
   onSaveNickname: vi.fn(),
@@ -31,6 +30,7 @@ const props: ComponentProps<typeof SettingsManager> = {
   onSaveTeamName: vi.fn(),
 };
 
+const inviteProps = { isCreatingInvite: false, onCreateInvite: vi.fn() };
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-16T00:00:00Z"));
@@ -42,9 +42,11 @@ afterEach(() => {
 
 it("marks an invite expired at its deadline and stops scheduling updates", () => {
   render(
-    <SettingsManager {...props} invite={{ code: "INVITE", expiresAt: "2026-10-16T00:01:30Z" }} />,
+    <InviteCodeIssueSection
+      {...inviteProps}
+      invite={{ code: "INVITE", expiresAt: "2026-10-16T00:01:30Z" }}
+    />,
   );
-  fireEvent.click(screen.getByRole("button", { name: /^チーム/ }));
   act(() => vi.advanceTimersByTime(89_999));
   expect(screen.queryByText(/この招待コードは期限切れ/)).not.toBeInTheDocument();
   act(() => vi.advanceTimersByTime(1));
@@ -54,11 +56,17 @@ it("marks an invite expired at its deadline and stops scheduling updates", () =>
 
 it("replaces the expiry deadline when a new invite is issued and cleans up on unmount", () => {
   const view = render(
-    <SettingsManager {...props} invite={{ code: "OLD", expiresAt: "2026-10-16T00:01:30Z" }} />,
+    <InviteCodeIssueSection
+      {...inviteProps}
+      invite={{ code: "OLD", expiresAt: "2026-10-16T00:01:30Z" }}
+    />,
   );
   act(() => vi.advanceTimersByTime(60_000));
   view.rerender(
-    <SettingsManager {...props} invite={{ code: "NEW", expiresAt: "2026-10-16T00:03:00Z" }} />,
+    <InviteCodeIssueSection
+      {...inviteProps}
+      invite={{ code: "NEW", expiresAt: "2026-10-16T00:03:00Z" }}
+    />,
   );
   act(() => vi.advanceTimersByTime(30_000));
   expect(screen.queryByText(/この招待コードは期限切れ/)).not.toBeInTheDocument();
@@ -68,9 +76,11 @@ it("replaces the expiry deadline when a new invite is issued and cleans up on un
 
 it("handles a 30-day invite without overflowing the browser timeout limit", () => {
   render(
-    <SettingsManager {...props} invite={{ code: "LONG", expiresAt: "2026-11-15T00:00:00Z" }} />,
+    <InviteCodeIssueSection
+      {...inviteProps}
+      invite={{ code: "LONG", expiresAt: "2026-11-15T00:00:00Z" }}
+    />,
   );
-  fireEvent.click(screen.getByRole("button", { name: /^チーム/ }));
   act(() => vi.advanceTimersByTime(2_147_483_647));
   expect(screen.queryByText(/この招待コードは期限切れ/)).not.toBeInTheDocument();
   expect(vi.getTimerCount()).toBe(1);

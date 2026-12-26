@@ -104,6 +104,8 @@ describe("PushSettings", () => {
   it("cancels the push subscriptions read when the settings screen leaves", async () => {
     mockGetPushSubscriptionsMe.mockReturnValue(new Promise(() => {}));
     const view = renderWithProviders(<SettingsPage />);
+    expect(mockGetPushSubscriptionsMe).not.toHaveBeenCalled();
+    await userEvent.setup().click(await screen.findByRole("button", { name: /^通知/ }));
     await waitFor(() => expect(mockGetPushSubscriptionsMe).toHaveBeenCalledOnce());
     const signal: AbortSignal = mockGetPushSubscriptionsMe.mock.calls[0][0].signal;
     expect(signal.aborted).toBe(false);
@@ -144,6 +146,8 @@ describe("PushSettings", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "設定" })).toBeInTheDocument();
     });
+    await userEvent.setup().click(await screen.findByRole("button", { name: /^通知/ }));
+    await waitFor(() => expect(mockGetPushSubscriptionsMe).toHaveBeenCalledOnce());
     expect(mockPostPushSubscription).not.toHaveBeenCalled();
   });
 
@@ -180,6 +184,8 @@ describe("PushSettings", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "設定" })).toBeInTheDocument();
     });
+    await userEvent.setup().click(await screen.findByRole("button", { name: /^通知/ }));
+    await waitFor(() => expect(mockGetPushSubscriptionsMe).toHaveBeenCalledOnce());
     expect(mockPostPushSubscription).not.toHaveBeenCalled();
   });
 

@@ -1,9 +1,14 @@
+import { useState, useEffect } from "react";
 import { Check, Copy, RefreshCw } from "lucide-react";
 
 import type { TeamMember } from "../../../lib/api/operations";
 import { InfoHelp } from "../../../shared/components/InfoHelp";
 import { resolveUserColor, userColorStyle } from "../../../shared/utils/userColor";
-import { NICKNAME_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from "../constants/invite";
+import {
+  COPY_FEEDBACK_TIMEOUT_MS,
+  NICKNAME_MAX_LENGTH,
+  TEAM_NAME_MAX_LENGTH,
+} from "../constants/invite";
 import type { InviteState } from "../model/invite";
 import { formatDateTime } from "./settingsUtils";
 
@@ -129,21 +134,68 @@ export function LeaveTeamSection({
 
 type InviteCodeIssueSectionProps = {
   invite: InviteState | null;
-  inviteExpired: boolean;
-  copied: boolean;
   isCreatingInvite: boolean;
   onCreateInvite: () => void;
-  onCopyInviteCode: () => void;
 };
 
 export function InviteCodeIssueSection({
   invite,
-  inviteExpired,
-  copied,
   isCreatingInvite,
   onCreateInvite,
-  onCopyInviteCode,
 }: InviteCodeIssueSectionProps) {
+  const [copied, setCopied] = useState(false);
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
+  const inviteExpiresAt = invite == null ? null : new Date(invite.expiresAt).getTime();
+
+  useEffect(() => {
+    if (!copied) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setCopied(false);
+    }, COPY_FEEDBACK_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  useEffect(() => {
+    if (inviteExpiresAt == null || inviteExpiresAt <= currentTime) {
+      return;
+    }
+    const timer = window.setTimeout(
+      () => {
+        setCurrentTime(Date.now());
+      },
+      Math.min(2_147_483_647, Math.max(0, inviteExpiresAt - Date.now())),
+    );
+    return () => window.clearTimeout(timer);
+  }, [inviteExpiresAt, currentTime]);
+
+  const inviteExpired = inviteExpiresAt != null && inviteExpiresAt <= currentTime;
+
+  const handleCopyInviteCode = async () => {
+    if (!invite?.code) {
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(invite.code);
+      setCopied(true);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = invite.code;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      const success = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      if (success) {
+        setCopied(true);
+      }
+    }
+  };
+
   return (
     <section className="space-y-3">
       <div className="flex items-center gap-1">
@@ -160,7 +212,7 @@ export function InviteCodeIssueSection({
         <button
           type="button"
           className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line text-secondary transition-colors duration-200 hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
-          onClick={onCopyInviteCode}
+          onClick={handleCopyInviteCode}
           disabled={!invite?.code}
           aria-label={copied ? "招待コードをコピー済み" : "招待コードをコピー"}
           title={copied ? "コピー済み" : "コピー"}

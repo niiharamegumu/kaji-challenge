@@ -2,7 +2,6 @@ import type { QueryClient } from "@tanstack/react-query";
 import { prefetchHomeData } from "../features/home/preload";
 import { teamMembersQueryOptions } from "../shared/query/teamMembersQuery";
 import { tasksQueryOptions } from "../shared/query/taskQueries";
-import { currentInviteQueryOptions } from "../shared/query/currentInviteQuery";
 import {
   reminderCalendarQueryOptions,
   reminderDefinitionsQueryOptions,
@@ -31,10 +30,7 @@ export async function prefetchRouteData(client: QueryClient, destination: string
       break;
     }
     case "/settings": {
-      await Promise.all([
-        client.prefetchQuery(teamMembersQueryOptions),
-        client.prefetchQuery(currentInviteQueryOptions()),
-      ]);
+      await client.prefetchQuery(teamMembersQueryOptions);
       break;
     }
     case "/summary": {

@@ -1,4 +1,4 @@
-import { useSuspenseQueries, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   type InviteCodeResponse,
   patchMeColor,
@@ -9,18 +9,8 @@ import {
   postTeamLeave,
 } from "../../../lib/api/operations";
 import { queryKeys } from "../../../shared/query/queryKeys";
-import { teamMembersQueryOptions } from "../../../shared/query/teamMembersQuery";
 import { extractHttpStatus, formatError } from "../../../shared/utils/errors";
 import { INVITE_CODE_EXPIRES_IN_HOURS } from "../constants/invite";
-import { currentInviteQueryOptions } from "../../../shared/query/currentInviteQuery";
-
-export function useTeamSettingsQueries() {
-  const [membersQuery, currentInviteQuery] = useSuspenseQueries({
-    queries: [teamMembersQueryOptions, currentInviteQueryOptions()],
-  });
-
-  return { membersQuery, currentInviteQuery };
-}
 
 type StatusSetter = (message: string) => void;
 
