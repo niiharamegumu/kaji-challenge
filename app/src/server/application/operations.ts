@@ -23,7 +23,7 @@ import {
   reminderDays,
 } from "./summary";
 
-export interface OperationContext {
+interface OperationContext {
   userId: string;
   now: Date;
   vapidPublicKey: string;

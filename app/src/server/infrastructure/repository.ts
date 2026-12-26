@@ -425,8 +425,7 @@ export class D1Repository implements P.Repository {
       .update(teams)
       .set({ name: arg.Name })
       .where(and(eq(teams.id, arg.ID), this.teamAccess(teams.id)))
-      .returning()
-      .then((rows) => rows.length);
+      .run();
   }
   async GetInviteCode(code: string): Promise<P.InviteCode> {
     const rows = await this.db
@@ -486,8 +485,7 @@ export class D1Repository implements P.Repository {
         deleted_at: new Date().toISOString(),
       })
       .where(and(eq(tasks.id, id), isNull(tasks.deleted_at), this.teamAccess(tasks.team_id)))
-      .returning()
-      .then((rows) => rows.length);
+      .run();
   }
   async GetEarliestTaskCreatedAtByTeam(teamID: string): Promise<string> {
     const rows = await this.db
@@ -567,12 +565,11 @@ export class D1Repository implements P.Repository {
         assignee_user_id: arg.AssigneeUserID === undefined ? undefined : arg.AssigneeUserID || null,
         updated_at: arg.UpdatedAt,
       })
-      .where(scope)
-      .returning({ id: tasks.id });
+      .where(scope);
     // Keep the initial value and all completed weeks. Re-editing replaces only next week's plan.
-    const rows =
+    const result =
       arg.RequiredCompletionsPerWeek === undefined
-        ? await update
+        ? await update.run()
         : (
             await this.db.batch([
               update,
@@ -586,7 +583,7 @@ export class D1Repository implements P.Repository {
                 }),
             ])
           )[0];
-    if (!rows.length)
+    if (!result.meta.changes)
       throw new AppError(
         409,
         "task_changed",
@@ -597,7 +594,7 @@ export class D1Repository implements P.Repository {
     arg: P.DeactivatePushSubscriptionByEndpointParams,
   ): Promise<number> {
     this.requireSystemAccess();
-    return this.db
+    const result = await this.db
       .update(pushSubscriptions)
       .set({
         is_active: 0,
@@ -609,13 +606,13 @@ export class D1Repository implements P.Repository {
           this.access(),
         ),
       )
-      .returning()
-      .then((rows) => rows.length);
+      .run();
+    return result.meta.changes;
   }
   async DeactivatePushSubscriptionByIDAndUser(
     arg: P.DeactivatePushSubscriptionByIDAndUserParams,
   ): Promise<number> {
-    return this.db
+    const result = await this.db
       .update(pushSubscriptions)
       .set({
         is_active: 0,
@@ -628,8 +625,8 @@ export class D1Repository implements P.Repository {
           this.identityAccess(pushSubscriptions.user_id),
         ),
       )
-      .returning()
-      .then((rows) => rows.length);
+      .run();
+    return result.meta.changes;
   }
   async ListActivePushSubscriptionsByTeamID(
     teamID: string,
@@ -832,7 +829,7 @@ export class D1Repository implements P.Repository {
   async DeleteExpiredOneTimeRemindersByTeam(
     arg: P.DeleteExpiredOneTimeRemindersByTeamParams,
   ): Promise<number> {
-    return this.db
+    const result = await this.db
       .delete(reminders)
       .where(
         and(
@@ -844,15 +841,15 @@ export class D1Repository implements P.Repository {
           this.teamAccess(reminders.team_id),
         ),
       )
-      .returning()
-      .then((rows) => rows.length);
+      .run();
+    return result.meta.changes;
   }
   async DeleteReminder(id: string): Promise<number> {
-    return this.db
+    const result = await this.db
       .delete(reminders)
       .where(and(eq(reminders.id, id), this.teamAccess(reminders.team_id)))
-      .returning()
-      .then((rows) => rows.length);
+      .run();
+    return result.meta.changes;
   }
   async GetReminderByID(id: string): Promise<P.Reminder> {
     const rows = await this.db
@@ -899,8 +896,7 @@ export class D1Repository implements P.Repository {
         updated_at: arg.UpdatedAt,
       })
       .where(and(eq(reminders.id, arg.ID), this.teamAccess(reminders.team_id)))
-      .returning()
-      .then((rows) => rows.length);
+      .run();
   }
   async CreatePenaltyRule(arg: P.CreatePenaltyRuleParams): Promise<void> {
     await this.db
@@ -958,7 +954,7 @@ export class D1Repository implements P.Repository {
       .orderBy(penaltyRules.threshold);
   }
   async SoftDeletePenaltyRule(arg: P.SoftDeletePenaltyRuleParams): Promise<number> {
-    return this.db
+    const result = await this.db
       .update(penaltyRules)
       .set({
         deleted_at: arg.DeletedAt,
@@ -971,8 +967,8 @@ export class D1Repository implements P.Repository {
           this.teamAccess(penaltyRules.team_id),
         ),
       )
-      .returning()
-      .then((rows) => rows.length);
+      .run();
+    return result.meta.changes;
   }
   async UpdatePenaltyRule(arg: P.UpdatePenaltyRuleParams): Promise<void> {
     await this.db
@@ -984,8 +980,7 @@ export class D1Repository implements P.Repository {
         updated_at: arg.UpdatedAt,
       })
       .where(and(eq(penaltyRules.id, arg.ID), this.teamAccess(penaltyRules.team_id)))
-      .returning()
-      .then((rows) => rows.length);
+      .run();
   }
   async GetUserByID(id: string): Promise<P.GetUserByIDRow> {
     const rows = await this.db
@@ -1009,8 +1004,7 @@ export class D1Repository implements P.Repository {
         updatedAt: new Date(),
       })
       .where(and(eq(user.id, arg.ID), this.identityAccess(user.id), this.access()))
-      .returning()
-      .then((rows) => rows.length);
+      .run();
   }
   async UpdateUserNickname(arg: P.UpdateUserNicknameParams): Promise<void> {
     await this.db
@@ -1020,8 +1014,7 @@ export class D1Repository implements P.Repository {
         updatedAt: new Date(),
       })
       .where(and(eq(user.id, arg.ID), this.identityAccess(user.id), this.access()))
-      .returning()
-      .then((rows) => rows.length);
+      .run();
   }
   async ProvisionUser(userId: string, teamId: string, name: string, now: string): Promise<void> {
     this.requireSystemAccess();
@@ -1131,16 +1124,15 @@ export class D1Repository implements P.Repository {
       AND (SELECT COUNT(*) FROM ${tasks} WHERE ${scope} AND ${tasks.id} IN (SELECT id FROM requested))=${arg.ids.length}`;
     // Materialize once so SQLite can index the requested IDs. A correlated JSON
     // lookup (or a direct json_each join) rescans the full list for every row.
-    const rows = await this.db.all<{ id: string }>(sql`
+    const result = await this.db.run(sql`
       WITH requested AS MATERIALIZED (
         SELECT value AS id, (CAST(key AS INTEGER)+1)*100 AS rank FROM json_each(${ids})
       )
       UPDATE ${tasks} SET sort_key=requested.rank, updated_at=${arg.now}
       FROM requested
       WHERE ${tasks.id}=requested.id AND ${scope} AND ${this.teamAccess(tasks.team_id)} AND ${valid}
-      RETURNING id
     `);
-    if (rows.length !== arg.ids.length)
+    if (result.meta.changes !== arg.ids.length)
       throw new AppError(409, "items_changed", "一覧が変わりました。再取得してお試しください。");
   }
   /** 単発は状態の指定、複数回はDBの現在件数に対する加減算として保存する。 */

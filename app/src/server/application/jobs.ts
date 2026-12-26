@@ -7,8 +7,8 @@ export const crons = {
   weekly_prev_sat_1900: "0 10 * * SAT",
   weekly_due_sun_1000: "0 1 * * SUN",
 } as const;
-export type PushSlot = "daily_2100" | "weekly_prev_sat_1900" | "weekly_due_sun_1000";
-export interface PushPayload {
+type PushSlot = "daily_2100" | "weekly_prev_sat_1900" | "weekly_due_sun_1000";
+interface PushPayload {
   title: string;
   body: string;
   tag: string;
