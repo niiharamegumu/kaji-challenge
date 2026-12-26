@@ -1,11 +1,10 @@
-import { AlertTriangle, LoaderCircle } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { createPortal } from "react-dom";
 
 type DeleteConfirmModalProps = {
   isOpen: boolean;
   title: string;
   message: string;
-  isDeleting?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 };
@@ -14,7 +13,6 @@ export function DeleteConfirmModal({
   isOpen,
   title,
   message,
-  isDeleting = false,
   onCancel,
   onConfirm,
 }: DeleteConfirmModalProps) {
@@ -39,27 +37,17 @@ export function DeleteConfirmModal({
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"
-            className="h-9 rounded-md border border-line-strong bg-surface px-3 text-sm text-body transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={isDeleting}
+            className="h-9 rounded-md border border-line-strong bg-surface px-3 text-sm text-body transition-colors hover:bg-surface-muted"
             onClick={onCancel}
           >
             キャンセル
           </button>
           <button
             type="button"
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-danger-line bg-danger-soft px-3 text-sm text-danger transition-colors hover:bg-danger-hover disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={isDeleting}
-            aria-busy={isDeleting}
+            className="h-9 rounded-md border border-danger-line bg-danger-soft px-3 text-sm text-danger transition-colors hover:bg-danger-hover"
             onClick={onConfirm}
           >
-            {isDeleting ? (
-              <LoaderCircle
-                size={16}
-                className="animate-spin motion-reduce:animate-none"
-                aria-hidden="true"
-              />
-            ) : null}
-            {isDeleting ? "削除中…" : "削除する"}
+            削除する
           </button>
         </div>
       </dialog>

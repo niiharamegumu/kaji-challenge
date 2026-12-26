@@ -1,17 +1,12 @@
 import { lazy } from "react";
 
-const loadTasksPage = () => import("../features/tasks/routes/TasksPage");
-const loadPenaltiesPage = () => import("../features/penalties/routes/PenaltiesPage");
-const loadSettingsPage = () => import("../features/settings/routes/SettingsPage");
-const loadSummaryPage = () => import("../features/summary/routes/SummaryPage");
-const loadReminderCalendarPage = () => import("../features/reminders/routes/ReminderCalendarPage");
-
 // import自体がmoduleをキャッシュする。失敗したPromiseを独自に保持して再試行を妨げない。
-export const preloadTasksPageChunk = loadTasksPage;
-export const preloadPenaltiesPageChunk = loadPenaltiesPage;
-export const preloadSettingsPageChunk = loadSettingsPage;
-export const preloadSummaryPageChunk = loadSummaryPage;
-export const preloadReminderCalendarPageChunk = loadReminderCalendarPage;
+export const preloadTasksPageChunk = () => import("../features/tasks/routes/TasksPage");
+export const preloadPenaltiesPageChunk = () => import("../features/penalties/routes/PenaltiesPage");
+export const preloadSettingsPageChunk = () => import("../features/settings/routes/SettingsPage");
+export const preloadSummaryPageChunk = () => import("../features/summary/routes/SummaryPage");
+export const preloadReminderCalendarPageChunk = () =>
+  import("../features/reminders/routes/ReminderCalendarPage");
 
 export const TasksPage = lazy(async () => {
   const module = await preloadTasksPageChunk();

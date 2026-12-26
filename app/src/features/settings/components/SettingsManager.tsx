@@ -189,7 +189,7 @@ export function SettingsManager({
                     />
                   </div>
                   <details className="group border-t border-line pt-4">
-                    <summary className="min-h-11 cursor-pointer rounded-lg py-3 text-sm font-medium text-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                    <summary className="min-h-11 cursor-pointer rounded-lg py-3 text-sm font-medium text-secondary">
                       チームの参加・切り替え
                     </summary>
                     <div className="space-y-6 pt-3">

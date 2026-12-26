@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 type ConfirmModalProps = {
@@ -6,9 +5,6 @@ type ConfirmModalProps = {
   title: string;
   message: string;
   confirmLabel: string;
-  cancelLabel?: string;
-  confirmDisabled?: boolean;
-  children?: ReactNode;
   tone?: "default" | "warning";
   onCancel: () => void;
   onConfirm: () => void;
@@ -19,9 +15,6 @@ export function ConfirmModal({
   title,
   message,
   confirmLabel,
-  cancelLabel = "キャンセル",
-  confirmDisabled = false,
-  children,
   tone = "default",
   onCancel,
   onConfirm,
@@ -58,7 +51,6 @@ export function ConfirmModal({
             </h3>
           </div>
           <p className="mt-3 text-left text-sm text-body">{message}</p>
-          {children ? <div className="mt-3">{children}</div> : null}
           <div className="mt-4 flex flex-wrap justify-end gap-2">
             <button
               type="button"
@@ -66,12 +58,11 @@ export function ConfirmModal({
               className="h-9 rounded-md border border-line-strong bg-surface px-3 text-sm text-body transition-colors hover:bg-surface-muted"
               onClick={onCancel}
             >
-              {cancelLabel}
+              キャンセル
             </button>
             <button
               type="button"
-              className={`h-9 rounded-md border px-3 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${tone === "warning" ? "border-warning-line bg-warning-soft font-semibold text-warning-strong hover:bg-warning-hover" : "border-[color:var(--color-matcha-400)] bg-[color:var(--color-matcha-50)] text-[color:var(--color-matcha-700)] hover:bg-[color:var(--color-matcha-100)]"}`}
-              disabled={confirmDisabled}
+              className={`h-9 rounded-md border px-3 text-sm transition-colors ${tone === "warning" ? "border-warning-line bg-warning-soft font-semibold text-warning-strong hover:bg-warning-hover" : "border-[color:var(--color-matcha-400)] bg-[color:var(--color-matcha-50)] text-[color:var(--color-matcha-700)] hover:bg-[color:var(--color-matcha-100)]"}`}
               onClick={onConfirm}
             >
               {confirmLabel}

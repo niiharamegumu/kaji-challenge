@@ -1,26 +1,18 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useSetAtom } from "jotai";
 import type { ReactNode } from "react";
-import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AppProviders } from "../../../app/providers";
-import { SuspenseQueryBoundary } from "../../../shared/components/SuspenseQueryBoundary";
+import { renderWithProviders } from "../../../test/render";
 import { appQueryClient } from "../../../shared/query/queryClient";
 import { queryKeys } from "../../../shared/query/queryKeys";
-import { sessionAtom } from "../../../state/session";
 import { TasksPage } from "./TasksPage";
 
 const mockPostTask = vi.fn();
-const mockPostPenaltyRule = vi.fn();
 const mockPatchTask = vi.fn();
 const mockDeleteTask = vi.fn();
 const mockPostTasksReorder = vi.fn();
 const mockListTasks = vi.fn();
-const mockListPenaltyRules = vi.fn();
-const mockPatchPenaltyRule = vi.fn();
-const mockDeletePenaltyRule = vi.fn();
 
 type MockDragEndEvent = {
   active: { id: string };
@@ -94,43 +86,23 @@ vi.mock("../../../lib/api/operations", async () => {
   const actual = await vi.importActual<object>("../../../lib/api/operations");
   return {
     ...actual,
-    TaskType: { daily: "daily", weekly: "weekly" },
     listTasks: (...args: unknown[]) => mockListTasks(...args),
-    listPenaltyRules: (...args: unknown[]) => mockListPenaltyRules(...args),
     postTask: (...args: unknown[]) => mockPostTask(...args),
     patchTask: (...args: unknown[]) => mockPatchTask(...args),
     deleteTask: (...args: unknown[]) => mockDeleteTask(...args),
     postTasksReorder: (...args: unknown[]) => mockPostTasksReorder(...args),
-    postPenaltyRule: (...args: unknown[]) => mockPostPenaltyRule(...args),
-    patchPenaltyRule: (...args: unknown[]) => mockPatchPenaltyRule(...args),
-    deletePenaltyRule: (...args: unknown[]) => mockDeletePenaltyRule(...args),
-    postTeamInvite: vi.fn().mockResolvedValue({ data: { code: "INVITE1" } }),
-    postTeamJoin: vi.fn(),
   };
 });
 
 describe("TasksPage", () => {
-  const LoginStateSetter = () => {
-    const setSession = useSetAtom(sessionAtom);
-    useEffect(() => {
-      setSession({ authenticated: true });
-    }, [setSession]);
-    return null;
-  };
-
   beforeEach(() => {
     appQueryClient.clear();
     mockPostTask.mockReset();
-    mockPostPenaltyRule.mockReset();
     mockPatchTask.mockReset();
     mockDeleteTask.mockReset();
     mockPostTasksReorder.mockReset();
     mockListTasks.mockReset();
-    mockListPenaltyRules.mockReset();
-    mockPatchPenaltyRule.mockReset();
-    mockDeletePenaltyRule.mockReset();
     mockListTasks.mockResolvedValue({ data: { items: [] } });
-    mockListPenaltyRules.mockResolvedValue({ data: { items: [] } });
     mockPostTasksReorder.mockResolvedValue({ data: { items: [] } });
   });
 
@@ -138,15 +110,7 @@ describe("TasksPage", () => {
     cleanup();
   });
 
-  const renderPage = () =>
-    render(
-      <AppProviders>
-        <LoginStateSetter />
-        <SuspenseQueryBoundary errorMessage="テスト用エラー">
-          <TasksPage />
-        </SuspenseQueryBoundary>
-      </AppProviders>,
-    );
+  const renderPage = () => renderWithProviders(<TasksPage />);
 
   it("posts task from task manager", async () => {
     mockPostTask.mockImplementation((payload) =>

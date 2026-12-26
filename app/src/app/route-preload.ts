@@ -18,7 +18,6 @@ import { dateStringInJST } from "../shared/utils/dates";
 /** ナビゲーション意図の時点で取得する。queryの鮮度・実行中リクエストを共有し、失敗は遷移を妨げない。 */
 export async function prefetchRouteData(client: QueryClient, destination: string) {
   const url = new URL(destination, "https://kaji.invalid");
-  const today = dateStringInJST();
   switch (url.pathname) {
     case "/":
       await prefetchHomeData(client);
@@ -39,7 +38,7 @@ export async function prefetchRouteData(client: QueryClient, destination: string
       break;
     }
     case "/summary": {
-      const month = resolveSummaryMonth(url.searchParams.get("month"), today);
+      const month = resolveSummaryMonth(url.searchParams.get("month"), dateStringInJST());
       await Promise.all([
         client.prefetchQuery(monthlyPenaltySummaryQueryOptions(month)),
         client.prefetchQuery(penaltyRulesWithDeletedQueryOptions),
@@ -47,7 +46,10 @@ export async function prefetchRouteData(client: QueryClient, destination: string
       break;
     }
     case "/calendar": {
-      const month = resolveCalendarDate(url.searchParams.get("date"), today).slice(0, 7);
+      const month = resolveCalendarDate(url.searchParams.get("date"), dateStringInJST()).slice(
+        0,
+        7,
+      );
       await Promise.all([
         client.prefetchQuery(reminderDefinitionsQueryOptions),
         client.prefetchQuery(reminderCalendarQueryOptions(month)),

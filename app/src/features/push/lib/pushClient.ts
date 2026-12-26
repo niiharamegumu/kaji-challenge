@@ -1,4 +1,4 @@
-export type SerializedPushSubscription = {
+type SerializedPushSubscription = {
   endpoint: string;
   keys: {
     p256dh: string;

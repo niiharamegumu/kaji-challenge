@@ -1,25 +1,15 @@
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { Pencil, Trash2, X } from "lucide-react";
 import type { ChangeEvent } from "react";
 import { useMemo, useState } from "react";
 
 import type { PenaltyRule, UpdatePenaltyRuleRequest } from "../../../lib/api/operations";
-import { FormSheet } from "../../../shared/components/FormSheet";
 import { PAGE_SECTION_CHROMELESS_CLASS_NAME } from "../../../shared/styles/pageSection";
 import type { RuleFormState } from "../state/forms";
 import { DeleteConfirmModal } from "../../../shared/components/DeleteConfirmModal";
 
 type Props = {
-  form: RuleFormState;
   rules: PenaltyRule[];
-  isCreateOpen: boolean;
   isUpdating: boolean;
-  isCreating: boolean;
-  createFailed: boolean;
-  showCreateButton?: boolean;
-  onCloseCreate: () => void;
-  onFormChange: (updater: (prev: RuleFormState) => RuleFormState) => void;
-  onOpenCreate: () => void;
-  onCreate: () => Promise<void>;
   onDelete: (ruleId: string) => void;
   onUpdate: (ruleId: string, payload: UpdatePenaltyRuleRequest) => Promise<void>;
 };
@@ -66,21 +56,7 @@ export function PenaltyRuleCreateForm({
   );
 }
 
-export function PenaltyRuleManager({
-  form,
-  rules,
-  isCreateOpen,
-  isUpdating,
-  isCreating,
-  createFailed,
-  showCreateButton = true,
-  onCloseCreate,
-  onFormChange,
-  onOpenCreate,
-  onCreate,
-  onDelete,
-  onUpdate,
-}: Props) {
+export function PenaltyRuleManager({ rules, isUpdating, onDelete, onUpdate }: Props) {
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [pendingDeleteRule, setPendingDeleteRule] = useState<PendingDeleteRule | null>(null);
@@ -116,19 +92,7 @@ export function PenaltyRuleManager({
     <article
       className={`animate-enter rounded-xl px-0 py-2.5 md:rounded-2xl md:p-6 ${PAGE_SECTION_CHROMELESS_CLASS_NAME}`}
     >
-      <div className="flex items-center justify-between gap-3 px-2 md:px-0">
-        <h2 className="text-lg font-semibold">ペナルティ管理</h2>
-        {showCreateButton ? (
-          <button
-            type="button"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-action text-on-action transition-colors hover:bg-action-hover"
-            onClick={onOpenCreate}
-            aria-label="追加"
-          >
-            <Plus size={16} aria-hidden="true" />
-          </button>
-        ) : null}
-      </div>
+      <h2 className="px-2 text-lg font-semibold md:px-0">ペナルティ管理</h2>
 
       <div className="mt-4 border-t border-line pt-3">
         {sortedRules.length === 0 ? (
@@ -216,22 +180,6 @@ export function PenaltyRuleManager({
           </ul>
         )}
       </div>
-
-      <FormSheet
-        isOpen={isCreateOpen}
-        isSubmitting={isCreating}
-        submitFailed={createFailed}
-        title="ペナルティルールを追加"
-        submitLabel="追加する"
-        submitIcon={<Plus size={16} aria-hidden="true" />}
-        submitDisabled={form.name.trim() === "" || Number(form.threshold) < 1}
-        onClose={onCloseCreate}
-        onSubmit={() => {
-          return onCreate().then(onCloseCreate);
-        }}
-      >
-        <PenaltyRuleCreateForm form={form} onFormChange={onFormChange} />
-      </FormSheet>
 
       <DeleteConfirmModal
         isOpen={pendingDeleteRule != null}

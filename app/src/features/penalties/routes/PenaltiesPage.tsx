@@ -14,7 +14,6 @@ import { initialRuleFormState, ruleFormAtom } from "../state/forms";
 
 export function PenaltiesPage() {
   const rulesQuery = usePenaltyRulesQuery();
-  const activeRules = rulesQuery.data.filter((rule) => rule.deletedAt == null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
   const [ruleForm, setRuleForm] = useAtom(ruleFormAtom);
@@ -28,6 +27,7 @@ export function PenaltiesPage() {
     };
     await createRule.mutateAsync(payload);
     setRuleForm(initialRuleFormState);
+    setIsCreateOpen(false);
   };
 
   const handleUpdateRule = async (ruleId: string, payload: UpdatePenaltyRuleRequest) => {
@@ -37,20 +37,8 @@ export function PenaltiesPage() {
   return (
     <section className="mt-2 w-full pb-1 md:mt-4">
       <PenaltyRuleManager
-        form={ruleForm}
-        rules={activeRules}
-        isCreateOpen={false}
-        isCreating={createRule.isPending}
-        createFailed={createRule.isError}
+        rules={rulesQuery.data}
         isUpdating={updateRule.isPending}
-        showCreateButton={false}
-        onCloseCreate={() => setIsCreateOpen(false)}
-        onFormChange={(updater) => setRuleForm((prev) => updater(prev))}
-        onOpenCreate={() => {
-          createRule.reset();
-          setIsCreateOpen(true);
-        }}
-        onCreate={handleCreateRule}
         onDelete={(ruleId) => {
           removeRule.mutate(ruleId);
         }}
@@ -61,7 +49,6 @@ export function PenaltiesPage() {
         isSubmitting={createRule.isPending}
         submitFailed={createRule.isError}
         title="ペナルティルールを追加"
-        submitLabel="追加する"
         submitIcon={<Plus size={16} aria-hidden="true" />}
         submitDisabled={ruleForm.name.trim().length === 0 || Number(ruleForm.threshold) < 1}
         onOpen={() => {
@@ -69,16 +56,9 @@ export function PenaltiesPage() {
           setIsCreateOpen(true);
         }}
         onClose={() => setIsCreateOpen(false)}
-        onSubmit={() => {
-          return handleCreateRule().then(() => {
-            setIsCreateOpen(false);
-          });
-        }}
+        onSubmit={handleCreateRule}
       >
-        <PenaltyRuleCreateForm
-          form={ruleForm}
-          onFormChange={(updater) => setRuleForm((prev) => updater(prev))}
-        />
+        <PenaltyRuleCreateForm form={ruleForm} onFormChange={setRuleForm} />
       </FooterQuickAction>
     </section>
   );

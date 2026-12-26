@@ -1,9 +1,7 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AppProviders } from "../../../app/providers";
-import { SuspenseQueryBoundary } from "../../../shared/components/SuspenseQueryBoundary";
 import { appQueryClient } from "../../../shared/query/queryClient";
 import { teamMembersQueryOptions } from "../../../shared/query/teamMembersQuery";
 import { renderWithProviders } from "../../../test/render";
@@ -14,13 +12,9 @@ const mockGetTeamCurrentMembers = vi.fn();
 const mockGetTeamCurrentInvite = vi.fn();
 const mockGetPushSubscriptionsMe = vi.fn();
 const mockPostTeamInvite = vi.fn();
-const mockPostTeamJoin = vi.fn();
-const mockPostTeamLeave = vi.fn();
 const mockPatchMeNickname = vi.fn();
 const mockPatchMeColor = vi.fn();
 const mockPatchTeamCurrent = vi.fn();
-const mockPostPushSubscription = vi.fn();
-const mockDeletePushSubscription = vi.fn();
 const mockOutletContext = vi.fn();
 const mockWaitForPWARegistration = vi.fn();
 const mockServiceWorkerAddEventListener = vi.fn();
@@ -60,13 +54,9 @@ vi.mock("../../../lib/api/operations", async () => {
     getTeamCurrentInvite: (...args: unknown[]) => mockGetTeamCurrentInvite(...args),
     getPushSubscriptionsMe: (...args: unknown[]) => mockGetPushSubscriptionsMe(...args),
     postTeamInvite: (...args: unknown[]) => mockPostTeamInvite(...args),
-    postTeamJoin: (...args: unknown[]) => mockPostTeamJoin(...args),
-    postTeamLeave: (...args: unknown[]) => mockPostTeamLeave(...args),
     patchMeNickname: (...args: unknown[]) => mockPatchMeNickname(...args),
     patchMeColor: (...args: unknown[]) => mockPatchMeColor(...args),
     patchTeamCurrent: (...args: unknown[]) => mockPatchTeamCurrent(...args),
-    postPushSubscription: (...args: unknown[]) => mockPostPushSubscription(...args),
-    deletePushSubscription: (...args: unknown[]) => mockDeletePushSubscription(...args),
   };
 });
 
@@ -78,13 +68,9 @@ describe("SettingsPage", () => {
     mockGetTeamCurrentInvite.mockReset();
     mockGetPushSubscriptionsMe.mockReset();
     mockPostTeamInvite.mockReset();
-    mockPostTeamJoin.mockReset();
-    mockPostTeamLeave.mockReset();
     mockPatchMeNickname.mockReset();
     mockPatchMeColor.mockReset();
     mockPatchTeamCurrent.mockReset();
-    mockPostPushSubscription.mockReset();
-    mockDeletePushSubscription.mockReset();
     mockWaitForPWARegistration.mockReset();
     mockServiceWorkerAddEventListener.mockReset();
     mockServiceWorkerRemoveEventListener.mockReset();
@@ -101,13 +87,9 @@ describe("SettingsPage", () => {
         expiresAt: "2026-02-28T00:00:00Z",
       },
     });
-    mockPostTeamJoin.mockResolvedValue({ data: {} });
-    mockPostTeamLeave.mockResolvedValue({ data: {} });
     mockPatchMeNickname.mockResolvedValue({ data: {} });
     mockPatchMeColor.mockResolvedValue({ data: {} });
     mockPatchTeamCurrent.mockResolvedValue({ data: {} });
-    mockPostPushSubscription.mockResolvedValue({ data: {} });
-    mockDeletePushSubscription.mockResolvedValue({ data: {} });
     mockOutletContext.mockReturnValue({
       currentUserId: "u1",
       currentTeamId: "team-1",
@@ -157,13 +139,7 @@ describe("SettingsPage", () => {
   });
 
   it("does not fetch me on settings page render", async () => {
-    render(
-      <AppProviders>
-        <SuspenseQueryBoundary errorMessage="テスト用エラー">
-          <SettingsPage />
-        </SuspenseQueryBoundary>
-      </AppProviders>,
-    );
+    renderWithProviders(<SettingsPage />);
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "設定" })).toBeInTheDocument();
@@ -255,13 +231,7 @@ describe("SettingsPage", () => {
   it("does not re-fetch current invite immediately after creating invite", async () => {
     const user = userEvent.setup();
 
-    render(
-      <AppProviders>
-        <SuspenseQueryBoundary errorMessage="テスト用エラー">
-          <SettingsPage />
-        </SuspenseQueryBoundary>
-      </AppProviders>,
-    );
+    renderWithProviders(<SettingsPage />);
 
     await user.click(await screen.findByRole("button", { name: /^チーム/ }));
     await user.click(await screen.findByRole("button", { name: "招待コードを発行" }));
@@ -290,13 +260,7 @@ describe("SettingsPage", () => {
     });
     const user = userEvent.setup();
 
-    render(
-      <AppProviders>
-        <SuspenseQueryBoundary errorMessage="テスト用エラー">
-          <SettingsPage />
-        </SuspenseQueryBoundary>
-      </AppProviders>,
-    );
+    renderWithProviders(<SettingsPage />);
 
     const accountHeading = await screen.findByRole("heading", {
       name: "プロフィール",
@@ -355,13 +319,7 @@ describe("SettingsPage", () => {
     });
     const user = userEvent.setup();
 
-    const { rerender } = render(
-      <AppProviders>
-        <SuspenseQueryBoundary errorMessage="テスト用エラー">
-          <SettingsPage />
-        </SuspenseQueryBoundary>
-      </AppProviders>,
-    );
+    const { rerender } = renderWithProviders(<SettingsPage />);
 
     const accountHeading = await screen.findByRole("heading", {
       name: "プロフィール",
@@ -385,13 +343,7 @@ describe("SettingsPage", () => {
       displayName: "Partner",
     });
 
-    rerender(
-      <AppProviders>
-        <SuspenseQueryBoundary errorMessage="テスト用エラー">
-          <SettingsPage />
-        </SuspenseQueryBoundary>
-      </AppProviders>,
-    );
+    rerender(<SettingsPage />);
 
     await waitFor(() => {
       expect(within(accountCard).getByLabelText("ニックネーム")).toHaveValue("ぱーとなー");

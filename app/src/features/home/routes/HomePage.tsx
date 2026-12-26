@@ -78,10 +78,9 @@ export function HomePage() {
   const home = homeQuery.data;
   const previousMonthPenaltySummary = previousMonthPenaltySummaryQuery.data;
 
-  const weeklyProgress =
-    home == null
-      ? "0/0"
-      : `${home.weeklyTasks.filter((item) => item.weekCompletedCount >= item.requiredCompletionsPerWeek).length}/${home.weeklyTasks.length}`;
+  const completedWeeklyTasks = home.weeklyTasks.filter(
+    (item) => item.weekCompletedCount >= item.requiredCompletionsPerWeek,
+  ).length;
 
   return (
     <div className="mt-2 space-y-1.5 md:mt-4 md:space-y-3">
@@ -98,7 +97,7 @@ export function HomePage() {
           items={home.weeklyTasks}
           pendingTaskIds={toggleMutation.pendingTaskIds}
           elapsedDaysInWeek={home.elapsedDaysInWeek}
-          weeklyProgress={weeklyProgress}
+          weeklyProgress={`${completedWeeklyTasks}/${home.weeklyTasks.length}`}
           onToggle={(taskId) => {
             toggleMutation.toggle({ taskId, action: "toggle" });
           }}

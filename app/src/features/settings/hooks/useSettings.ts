@@ -31,9 +31,8 @@ const teamMembershipRelatedQueryKeys = [
   queryKeys.tasks,
   queryKeys.rules,
   queryKeys.monthlySummary,
+  queryKeys.currentInvite,
 ] as const;
-
-const nicknameRelatedQueryKeys = [queryKeys.teamMembers] as const;
 
 const colorRelatedQueryKeys = [
   queryKeys.teamMembers,
@@ -42,19 +41,11 @@ const colorRelatedQueryKeys = [
   queryKeys.monthlySummary,
 ] as const;
 
-const teamNameRelatedQueryKeys = [queryKeys.me] as const;
-
 async function invalidateQueryKeys(
   queryClient: ReturnType<typeof useQueryClient>,
   queryKeyList: readonly (readonly string[])[],
 ) {
-  await Promise.all(
-    queryKeyList.map((key) =>
-      queryClient.invalidateQueries({
-        queryKey: key,
-      }),
-    ),
-  );
+  await Promise.all(queryKeyList.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
 export function useInviteMutations(setStatus: StatusSetter) {
@@ -77,12 +68,7 @@ export function useInviteMutations(setStatus: StatusSetter) {
     mutationFn: async (code: string) => postTeamJoin({ code }),
     onSuccess: async () => {
       setStatus("チーム参加に成功しました");
-      await Promise.all([
-        invalidateQueryKeys(queryClient, teamMembershipRelatedQueryKeys),
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.currentInvite,
-        }),
-      ]);
+      await invalidateQueryKeys(queryClient, teamMembershipRelatedQueryKeys);
     },
     onError: async (error) => {
       if (extractHttpStatus(error) === 409) {
@@ -97,12 +83,7 @@ export function useInviteMutations(setStatus: StatusSetter) {
     mutationFn: async () => postTeamLeave(),
     onSuccess: async () => {
       setStatus("新しい自分のチームを作成しました");
-      await Promise.all([
-        invalidateQueryKeys(queryClient, teamMembershipRelatedQueryKeys),
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.currentInvite,
-        }),
-      ]);
+      await invalidateQueryKeys(queryClient, teamMembershipRelatedQueryKeys);
     },
     onError: async (error) => {
       setStatus(`チーム離脱に失敗しました: ${formatError(error)}`);
@@ -123,7 +104,7 @@ export function useProfileMutations(setStatus: StatusSetter) {
           ? "ニックネームをリセットしました"
           : "ニックネームを更新しました";
       setStatus(message);
-      await invalidateQueryKeys(queryClient, nicknameRelatedQueryKeys);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.teamMembers });
     },
     onError: async (error) => {
       setStatus(`ニックネーム更新に失敗しました: ${formatError(error)}`);
@@ -147,7 +128,7 @@ export function useProfileMutations(setStatus: StatusSetter) {
     mutationFn: async (name: string) => patchTeamCurrent({ name }),
     onSuccess: async () => {
       setStatus("チーム名を更新しました");
-      await invalidateQueryKeys(queryClient, teamNameRelatedQueryKeys);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.me });
     },
     onError: async (error) => {
       setStatus(`チーム名更新に失敗しました: ${formatError(error)}`);

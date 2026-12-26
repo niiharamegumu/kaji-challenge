@@ -26,6 +26,7 @@ export function TasksPage() {
     }
     await createTask.mutateAsync(payload);
     setTaskForm(initialTaskFormState);
+    setIsCreateOpen(false);
   };
 
   const handleUpdateTask = async (taskId: string, payload: UpdateTaskRequest) => {
@@ -35,21 +36,9 @@ export function TasksPage() {
   return (
     <section className="mt-2 w-full pb-1 md:mt-4">
       <TaskManager
-        form={taskForm}
         tasks={tasksQuery.data}
-        isCreateOpen={false}
-        isCreating={createTask.isPending}
-        createFailed={createTask.isError}
         isUpdating={updateTask.isPending}
         isReordering={reorderTasks.isPending}
-        showCreateButton={false}
-        onCloseCreate={() => setIsCreateOpen(false)}
-        onFormChange={(updater) => setTaskForm((prev) => updater(prev))}
-        onOpenCreate={() => {
-          createTask.reset();
-          setIsCreateOpen(true);
-        }}
-        onCreate={handleCreateTask}
         onDelete={(taskId) => {
           removeTask.mutate(taskId);
         }}
@@ -63,7 +52,6 @@ export function TasksPage() {
         isSubmitting={createTask.isPending}
         submitFailed={createTask.isError}
         title="タスクを追加"
-        submitLabel="追加する"
         submitIcon={<Plus size={16} aria-hidden="true" />}
         submitDisabled={!canSubmitTaskForm(taskForm)}
         onOpen={() => {
@@ -71,16 +59,9 @@ export function TasksPage() {
           setIsCreateOpen(true);
         }}
         onClose={() => setIsCreateOpen(false)}
-        onSubmit={() => {
-          return handleCreateTask().then(() => {
-            setIsCreateOpen(false);
-          });
-        }}
+        onSubmit={handleCreateTask}
       >
-        <TaskCreateForm
-          form={taskForm}
-          onFormChange={(updater) => setTaskForm((prev) => updater(prev))}
-        />
+        <TaskCreateForm form={taskForm} onFormChange={setTaskForm} />
       </FooterQuickAction>
     </section>
   );

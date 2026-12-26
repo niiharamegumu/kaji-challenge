@@ -1,6 +1,6 @@
 import type { MeResponse, TeamMember } from "../../../lib/api/operations";
 
-export type CurrentUserProfile = {
+type CurrentUserProfile = {
   currentUserId: string | null;
   currentTeamName: string;
   currentUserName: string;

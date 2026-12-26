@@ -899,7 +899,6 @@ export function ReminderCalendarPage() {
         isSubmitting={isSavingReminder}
         submitFailed={createReminder.isError}
         title="リマインダーを追加"
-        submitLabel="追加する"
         submitDisabled={form.title.trim() === "" || form.startDate === ""}
         onOpen={openQuickActionCreateSheet}
         onClose={() => setSheetMode(null)}

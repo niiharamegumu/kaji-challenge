@@ -30,7 +30,7 @@ export function usePenaltyRuleMutations(setStatus: StatusSetter) {
       await queryClient.cancelQueries({ queryKey: queryKeys.rules });
       queryClient.setQueryData<PenaltyRule[]>(
         queryKeys.rules,
-        (items) => items && [...items, data].sort((a, b) => a.threshold - b.threshold),
+        (items) => items && [...items, data],
       );
       setStatus("ペナルティルールを作成しました");
       void invalidate();
@@ -66,9 +66,7 @@ export function usePenaltyRuleMutations(setStatus: StatusSetter) {
     onSuccess: async ({ data }) => {
       await queryClient.cancelQueries({ queryKey: queryKeys.rules });
       queryClient.setQueriesData<PenaltyRule[]>({ queryKey: queryKeys.rules }, (items) =>
-        items
-          ?.map((item) => (item.id === data.id ? data : item))
-          .sort((a, b) => a.threshold - b.threshold),
+        items?.map((item) => (item.id === data.id ? data : item)),
       );
       setStatus("ルールを更新しました");
       void Promise.all([

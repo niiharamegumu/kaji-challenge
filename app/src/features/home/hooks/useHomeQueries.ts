@@ -292,7 +292,8 @@ export function useToggleCompletionMutation(
 
       // 日間・週1回は保存中の反転を抑止し、週複数回の加減は連続操作できる。
       const isStateChange = change.action === "complete" || change.action === "incomplete";
-      const taskHasPendingChange =
+      if (
+        isStateChange &&
         queryClient.isMutating({
           mutationKey: completionMutationKey,
           predicate: (item) =>
@@ -300,8 +301,9 @@ export function useToggleCompletionMutation(
               item.state.variables as CompletionMutation,
               (id) => id === intent.taskId,
             ),
-        }) > 0;
-      if (isStateChange && taskHasPendingChange) return;
+        }) > 0
+      )
+        return;
 
       mutation.mutate(change);
     },

@@ -1,12 +1,11 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Provider } from "jotai";
 import { afterEach, expect, it, vi } from "vitest";
 import { ConfirmModal } from "./ConfirmModal";
 
 afterEach(cleanup);
 
-it("keeps the existing cancel and confirm actions when optional props are omitted", async () => {
+it("focuses cancel, confirms and closes the dialog", async () => {
   const onCancel = vi.fn();
   const onConfirm = vi.fn();
   const props = {
@@ -17,7 +16,7 @@ it("keeps the existing cancel and confirm actions when optional props are omitte
     onCancel,
     onConfirm,
   };
-  const { rerender } = render(<ConfirmModal {...props} />, { wrapper: Provider });
+  const { rerender } = render(<ConfirmModal {...props} />);
   const user = userEvent.setup();
   const dialog = screen.getByRole("dialog", { name: props.title });
   expect(dialog).toHaveTextContent(props.message);
@@ -31,40 +30,23 @@ it("keeps the existing cancel and confirm actions when optional props are omitte
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-it("allows copying and returning to editing while discarding is disabled", async () => {
+it("cancels with Escape or the backdrop without confirming", async () => {
   const onCancel = vi.fn();
   const onConfirm = vi.fn();
-  const onCopy = vi.fn();
-  const props = {
-    isOpen: true,
-    title: "保存していない変更があります",
-    message: "通信の結果を確認しています。",
-    cancelLabel: "編集を続ける",
-    confirmLabel: "変更を破棄して戻る",
-    confirmDisabled: true,
-    onCancel,
-    onConfirm,
-    children: (
-      <button type="button" onClick={onCopy}>
-        入力をコピー
-      </button>
-    ),
-  };
-  const { rerender } = render(<ConfirmModal {...props} />, { wrapper: Provider });
+  render(
+    <ConfirmModal
+      isOpen
+      title="リマインダーを削除しますか"
+      message="この操作は取り消せません。"
+      confirmLabel="削除する"
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />,
+  );
   const user = userEvent.setup();
-  const dialog = screen.getByRole("dialog", { name: props.title });
-  const discard = within(dialog).getByRole("button", { name: props.confirmLabel });
-  expect(discard).toBeDisabled();
-  await user.click(discard);
-  expect(onConfirm).not.toHaveBeenCalled();
-  await user.click(within(dialog).getByRole("button", { name: "入力をコピー" }));
-  expect(onCopy).toHaveBeenCalledTimes(1);
   await user.keyboard("{Escape}");
   expect(onCancel).toHaveBeenCalledTimes(1);
-  await user.click(within(dialog).getByRole("button", { name: props.cancelLabel }));
+  await user.click(screen.getByRole("button", { name: "確認ダイアログを閉じる" }));
   expect(onCancel).toHaveBeenCalledTimes(2);
   expect(onConfirm).not.toHaveBeenCalled();
-  rerender(<ConfirmModal {...props} confirmDisabled={false} />);
-  await user.click(screen.getByRole("button", { name: props.confirmLabel }));
-  expect(onConfirm).toHaveBeenCalledTimes(1);
 });

@@ -15,7 +15,7 @@ import type { FocusEvent as ReactFocusEvent, PointerEvent as ReactPointerEvent }
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "../../../shared/router/navigation";
 
-import { getReadableTextColor, resolveUserColor } from "../../../shared/utils/userColor";
+import { userColorStyle } from "../../../shared/utils/userColor";
 
 type Props = {
   currentUserName: string;
@@ -30,8 +30,7 @@ type PrimaryNavItem = {
   id: "home" | "summary";
   label: string;
   icon: LucideIcon;
-  path?: string;
-  intentPath?: string;
+  path: string;
 };
 
 type SecondaryNavItem = {
@@ -39,7 +38,6 @@ type SecondaryNavItem = {
   label: string;
   icon: LucideIcon;
   path?: string;
-  intentPath?: string;
   tone?: "default" | "danger";
   action?: () => void;
 };
@@ -47,7 +45,6 @@ type SecondaryNavItem = {
 type PointerDragState = {
   dragging: boolean;
   lastIndex: number;
-  originIndex: number;
   pointerId: number;
   startX: number;
   startY: number;
@@ -59,14 +56,12 @@ const primaryItems: PrimaryNavItem[] = [
     label: "ホーム",
     icon: House,
     path: "/",
-    intentPath: "/",
   },
   {
     id: "summary",
     label: "サマリー",
     icon: ChartColumn,
     path: "/summary",
-    intentPath: "/summary",
   },
 ];
 
@@ -114,8 +109,6 @@ export function FloatingNav({
   const isMoreSelected = menuOpen || activeIndex == null;
   const indicatorX = isInteractiveGlass ? indicator.x - 3 : indicator.x;
   const indicatorWidth = isInteractiveGlass ? indicator.width + 6 : indicator.width;
-  const userBgColor = resolveUserColor(currentUserColorHex);
-  const userTextColor = getReadableTextColor(userBgColor);
 
   const secondaryItems: SecondaryNavItem[] = [
     {
@@ -123,28 +116,24 @@ export function FloatingNav({
       label: "カレンダー",
       icon: CalendarDays,
       path: "/calendar",
-      intentPath: "/calendar",
     },
     {
       id: "tasks",
       label: "タスク",
       icon: Shield,
       path: "/tasks",
-      intentPath: "/tasks",
     },
     {
       id: "penalties",
       label: "ペナルティ",
       icon: ShieldAlert,
       path: "/penalties",
-      intentPath: "/penalties",
     },
     {
       id: "settings",
       label: "設定",
       icon: Settings,
       path: "/settings",
-      intentPath: "/settings",
     },
     {
       id: "logout",
@@ -237,14 +226,6 @@ export function FloatingNav({
     setHoverIndex(null);
   };
 
-  const handlePrimaryHover = (index: number) => {
-    setHoverIndex(index);
-    const item = primaryItems[index];
-    if (item?.intentPath != null) {
-      onRouteIntent(item.intentPath);
-    }
-  };
-
   const handlePrimaryPointerEnter = (
     index: number,
     event: ReactPointerEvent<HTMLButtonElement>,
@@ -253,7 +234,8 @@ export function FloatingNav({
       return;
     }
 
-    handlePrimaryHover(index);
+    setHoverIndex(index);
+    onRouteIntent(primaryItems[index].path);
   };
 
   const handlePrimaryPointerLeave = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -270,10 +252,7 @@ export function FloatingNav({
     }
 
     setFocusIndex(index);
-    const item = primaryItems[index];
-    if (item?.intentPath != null) {
-      onRouteIntent(item.intentPath);
-    }
+    onRouteIntent(primaryItems[index].path);
   };
 
   const handlePrimaryBlur = (event: ReactFocusEvent<HTMLButtonElement>) => {
@@ -292,7 +271,7 @@ export function FloatingNav({
 
     setSettledIndex(index);
     setMenuOpen(false);
-    if (item.path != null && pathname !== item.path) {
+    if (pathname !== item.path) {
       navigate(item.path);
     }
   };
@@ -326,10 +305,7 @@ export function FloatingNav({
 
     dragState.lastIndex = closestIndex;
     setDragIndex(closestIndex);
-    const intentPath = primaryItems[closestIndex]?.intentPath;
-    if (intentPath != null) {
-      onRouteIntent(intentPath);
-    }
+    onRouteIntent(primaryItems[closestIndex].path);
   };
 
   const handlePrimaryPointerDown = (index: number, event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -337,10 +313,7 @@ export function FloatingNav({
       return;
     }
 
-    const item = primaryItems[index];
-    if (item?.intentPath != null) {
-      onRouteIntent(item.intentPath);
-    }
+    onRouteIntent(primaryItems[index].path);
 
     // Keep desktop mouse interactions on the normal click path.
     // Drag-follow is reserved for touch/pen so Safari/mobile behavior stays intact.
@@ -351,7 +324,6 @@ export function FloatingNav({
     dragStateRef.current = {
       dragging: false,
       lastIndex: index,
-      originIndex: index,
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -407,21 +379,11 @@ export function FloatingNav({
     suppressClickRef.current = null;
 
     finishInteraction();
-    const item = primaryItems[index];
-    if (item == null) {
-      return;
-    }
-
-    setSettledIndex(index);
-    setMenuOpen(false);
-    if (item.path != null && pathname !== item.path) {
-      navigate(item.path);
-    }
+    commitPrimarySelection(index);
   };
 
   const handleMoreClick = () => {
     finishInteraction();
-    setHoverIndex(null);
     setFocusIndex(null);
     setSettledIndex(null);
     setMenuOpen((prev) => !prev);
@@ -431,17 +393,14 @@ export function FloatingNav({
     setMenuOpen(false);
     setSettledIndex(null);
 
-    if (item.intentPath != null) {
-      onRouteIntent(item.intentPath);
-    }
-
     if (item.action != null) {
       item.action();
       return;
     }
 
-    if (item.path != null && pathname !== item.path) {
-      navigate(item.path);
+    if (item.path != null) {
+      onRouteIntent(item.path);
+      if (pathname !== item.path) navigate(item.path);
     }
   };
 
@@ -482,7 +441,7 @@ export function FloatingNav({
           <div className="mb-3 flex items-center justify-between gap-3">
             <span
               className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs shadow-glass"
-              style={{ backgroundColor: userBgColor, color: userTextColor }}
+              style={userColorStyle(currentUserColorHex)}
             >
               <UserCircle2 size={14} aria-hidden="true" />
               {currentUserName}
@@ -507,6 +466,9 @@ export function FloatingNav({
             {secondaryItems.map((item) => {
               const Icon = item.icon;
               const isDanger = item.tone === "danger";
+              const prefetch = () => {
+                if (item.path != null) onRouteIntent(item.path);
+              };
 
               return (
                 <button
@@ -518,21 +480,9 @@ export function FloatingNav({
                       : "border-glass-edge/28 bg-[image:var(--glass-panel)] text-ink"
                   }`}
                   onClick={() => handleSecondaryClick(item)}
-                  onMouseEnter={() => {
-                    if (item.intentPath != null) {
-                      onRouteIntent(item.intentPath);
-                    }
-                  }}
-                  onFocus={() => {
-                    if (item.intentPath != null) {
-                      onRouteIntent(item.intentPath);
-                    }
-                  }}
-                  onTouchStart={() => {
-                    if (item.intentPath != null) {
-                      onRouteIntent(item.intentPath);
-                    }
-                  }}
+                  onMouseEnter={prefetch}
+                  onFocus={prefetch}
+                  onTouchStart={prefetch}
                   aria-label={item.label}
                 >
                   <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-transparent">
@@ -651,7 +601,7 @@ export function FloatingNav({
                     itemRefs.current[index] = node;
                   }}
                   type="button"
-                  className={`relative z-10 flex min-h-[50px] min-w-11 flex-col items-center justify-center gap-0.5 rounded-[1.5rem] px-1 py-1.5 text-center transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-none ${
+                  className={`relative z-10 flex min-h-[50px] min-w-11 flex-col items-center justify-center gap-0.5 rounded-[1.5rem] px-1 py-1.5 text-center transition-colors duration-200 motion-reduce:transition-none ${
                     isSelected ? "text-heading" : "text-secondary"
                   }`}
                   onClick={() => handlePrimaryClick(index)}
@@ -662,11 +612,7 @@ export function FloatingNav({
                     handlePrimaryFocus(index, event);
                   }}
                   onBlur={handlePrimaryBlur}
-                  onTouchStart={() => {
-                    if (item.intentPath != null) {
-                      onRouteIntent(item.intentPath);
-                    }
-                  }}
+                  onTouchStart={() => onRouteIntent(item.path)}
                   aria-current={activeIndex === index ? "page" : undefined}
                   aria-label={item.label}
                 >
@@ -679,7 +625,7 @@ export function FloatingNav({
 
           <button
             type="button"
-            className={`relative z-[55] flex h-[62px] w-[62px] shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-full border text-center transition-all duration-200 motion-reduce:transition-none focus-visible:outline-none ${
+            className={`relative z-[55] flex h-[62px] w-[62px] shrink-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-full border text-center transition-all duration-200 motion-reduce:transition-none ${
               isMoreSelected
                 ? "border-glass-edge/34 text-heading shadow-glass"
                 : "border-glass-edge/34 text-body shadow-glass"

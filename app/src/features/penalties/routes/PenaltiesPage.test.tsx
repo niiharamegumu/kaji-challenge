@@ -1,21 +1,12 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useSetAtom } from "jotai";
-import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AppProviders } from "../../../app/providers";
-import { SuspenseQueryBoundary } from "../../../shared/components/SuspenseQueryBoundary";
+import { renderWithProviders } from "../../../test/render";
 import { appQueryClient } from "../../../shared/query/queryClient";
-import { sessionAtom } from "../../../state/session";
 import { PenaltiesPage } from "./PenaltiesPage";
 
-const mockPostTask = vi.fn();
 const mockPostPenaltyRule = vi.fn();
-const mockPatchTask = vi.fn();
-const mockDeleteTask = vi.fn();
-const mockPostTasksReorder = vi.fn();
-const mockListTasks = vi.fn();
 const mockListPenaltyRules = vi.fn();
 const mockPatchPenaltyRule = vi.fn();
 const mockDeletePenaltyRule = vi.fn();
@@ -24,59 +15,28 @@ vi.mock("../../../lib/api/operations", async () => {
   const actual = await vi.importActual<object>("../../../lib/api/operations");
   return {
     ...actual,
-    TaskType: { daily: "daily", weekly: "weekly" },
-    listTasks: (...args: unknown[]) => mockListTasks(...args),
     listPenaltyRules: (...args: unknown[]) => mockListPenaltyRules(...args),
-    postTask: (...args: unknown[]) => mockPostTask(...args),
-    patchTask: (...args: unknown[]) => mockPatchTask(...args),
-    deleteTask: (...args: unknown[]) => mockDeleteTask(...args),
-    postTasksReorder: (...args: unknown[]) => mockPostTasksReorder(...args),
     postPenaltyRule: (...args: unknown[]) => mockPostPenaltyRule(...args),
     patchPenaltyRule: (...args: unknown[]) => mockPatchPenaltyRule(...args),
     deletePenaltyRule: (...args: unknown[]) => mockDeletePenaltyRule(...args),
-    postTeamInvite: vi.fn().mockResolvedValue({ data: { code: "INVITE1" } }),
-    postTeamJoin: vi.fn(),
   };
 });
 
 describe("PenaltiesPage", () => {
-  const LoginStateSetter = () => {
-    const setSession = useSetAtom(sessionAtom);
-    useEffect(() => {
-      setSession({ authenticated: true });
-    }, [setSession]);
-    return null;
-  };
-
   beforeEach(() => {
     appQueryClient.clear();
-    mockPostTask.mockReset();
     mockPostPenaltyRule.mockReset();
-    mockPatchTask.mockReset();
-    mockDeleteTask.mockReset();
-    mockPostTasksReorder.mockReset();
-    mockListTasks.mockReset();
     mockListPenaltyRules.mockReset();
     mockPatchPenaltyRule.mockReset();
     mockDeletePenaltyRule.mockReset();
-    mockListTasks.mockResolvedValue({ data: { items: [] } });
     mockListPenaltyRules.mockResolvedValue({ data: { items: [] } });
-    mockPostTasksReorder.mockResolvedValue({ data: { items: [] } });
   });
 
   afterEach(() => {
     cleanup();
   });
 
-  const renderPenaltiesPage = () =>
-    render(
-      <AppProviders>
-        <LoginStateSetter />
-        <SuspenseQueryBoundary errorMessage="テスト用エラー">
-          <PenaltiesPage />
-        </SuspenseQueryBoundary>
-      </AppProviders>,
-    );
+  const renderPenaltiesPage = () => renderWithProviders(<PenaltiesPage />);
 
   it("starts editing penalty rule with current name and saves", async () => {
     mockListPenaltyRules.mockResolvedValue({
@@ -252,7 +212,12 @@ describe("PenaltiesPage", () => {
     });
   });
 
-  it("resets penalty rule form fields after creating rule", async () => {
+  it("shows the new rule in descending threshold order and resets the form before refetch", async () => {
+    mockListPenaltyRules
+      .mockResolvedValueOnce({
+        data: { items: [{ id: "low", name: "減点5で通知", threshold: 5 }] },
+      })
+      .mockReturnValue(new Promise(() => {}));
     mockPostPenaltyRule.mockImplementation((payload) =>
       Promise.resolve({
         data: {
@@ -293,6 +258,9 @@ describe("PenaltiesPage", () => {
         screen.queryByRole("dialog", { name: "ペナルティルールを追加" }),
       ).not.toBeInTheDocument();
     });
+    const rules = screen.getAllByRole("listitem");
+    expect(rules[0]).toHaveTextContent("減点10で通知");
+    expect(rules[1]).toHaveTextContent("減点5で通知");
 
     await user.click(screen.getByRole("button", { name: "追加" }));
     const reopenedDialog = await screen.findByRole("dialog", {

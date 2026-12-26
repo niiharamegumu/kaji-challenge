@@ -5,13 +5,11 @@ import { FormSheet } from "./FormSheet";
 type Props = {
   isOpen: boolean;
   title: string;
-  submitLabel: string;
   submitIcon?: ReactNode;
   submitDisabled?: boolean;
   isSubmitting: boolean;
   submitFailed?: boolean;
   children: ReactNode;
-  footerStart?: ReactNode;
   onClose: () => void;
   onOpen: () => void;
   onSubmit: () => void | Promise<void>;
@@ -20,13 +18,11 @@ type Props = {
 export function FooterQuickAction({
   isOpen,
   title,
-  submitLabel,
   submitIcon,
   submitDisabled = false,
   isSubmitting,
   submitFailed,
   children,
-  footerStart,
   onClose,
   onOpen,
   onSubmit,
@@ -40,12 +36,11 @@ export function FooterQuickAction({
       <FormSheet
         isOpen={isOpen}
         title={title}
-        submitLabel={submitLabel}
+        submitLabel="追加する"
         submitIcon={submitIcon}
         submitDisabled={submitDisabled}
         isSubmitting={isSubmitting}
         submitFailed={submitFailed}
-        footerStart={footerStart}
         onClose={onClose}
         onSubmit={onSubmit}
       >
@@ -54,7 +49,7 @@ export function FooterQuickAction({
 
       <button
         type="button"
-        className="fixed bottom-[92px] left-1/2 z-[49] inline-flex h-12 w-12 -translate-x-1/2 items-center justify-center overflow-hidden rounded-full border border-glass-edge/34 bg-[image:var(--glass-panel)] text-heading shadow-glass transition-transform duration-200 hover:scale-[1.02] focus-visible:outline-none"
+        className="fixed bottom-[92px] left-1/2 z-[49] inline-flex h-12 w-12 -translate-x-1/2 items-center justify-center overflow-hidden rounded-full border border-glass-edge/34 bg-[image:var(--glass-panel)] text-heading shadow-glass transition-transform duration-200 hover:scale-[1.02]"
         style={{
           backdropFilter: "blur(26px) saturate(220%) brightness(0.94) contrast(1.08)",
           WebkitBackdropFilter: "blur(26px) saturate(220%) brightness(0.94) contrast(1.08)",

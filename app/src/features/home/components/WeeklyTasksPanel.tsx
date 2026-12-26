@@ -63,13 +63,36 @@ export function WeeklyTasksPanel({
             );
             const progressPercent = `${progressRatio * 100}%`;
             const isDone = item.weekCompletedCount >= item.requiredCompletionsPerWeek;
+            const isPending = pendingTasks.has(item.task.id);
+            const details = (
+              <div className="relative z-10 min-w-0">
+                <div className="font-medium">{item.task.title}</div>
+                {item.task.notes != null && item.task.notes !== "" ? (
+                  <div className="mt-1 whitespace-pre-wrap break-words text-xs text-secondary">
+                    {item.task.notes}
+                  </div>
+                ) : null}
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-secondary">
+                    <span className="inline-flex items-center rounded-full bg-action px-2 py-0.5 font-semibold leading-4 text-on-action">
+                      週間
+                    </span>
+                    <span>減点 {item.task.penaltyPoints}点</span>
+                    <span>
+                      進捗 {item.weekCompletedCount}/{item.requiredCompletionsPerWeek}
+                    </span>
+                  </div>
+                  <CompletionSlots className="shrink-0 justify-end" slots={item.completionSlots} />
+                </div>
+              </div>
+            );
             if (isSingleCompletion) {
               return (
                 <li key={item.task.id}>
                   <button
                     type="button"
-                    disabled={pendingTasks.has(item.task.id)}
-                    aria-busy={pendingTasks.has(item.task.id)}
+                    disabled={isPending}
+                    aria-busy={isPending}
                     className={`relative w-full overflow-hidden rounded-xl border p-2.5 text-left transition-colors duration-200 ${isDone ? "border-[color:var(--color-matcha-400)]" : "border-line-strong bg-surface"}`}
                     onClick={() => onToggle(item.task.id)}
                   >
@@ -78,30 +101,7 @@ export function WeeklyTasksPanel({
                       style={{ width: progressPercent }}
                       aria-hidden="true"
                     />
-                    <div className="relative z-10">
-                      <div className="font-medium">{item.task.title}</div>
-                      {item.task.notes != null && item.task.notes !== "" ? (
-                        <div className="mt-1 whitespace-pre-wrap break-words text-xs text-secondary">
-                          {item.task.notes}
-                        </div>
-                      ) : null}
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-secondary">
-                          <span className="inline-flex items-center rounded-full bg-action px-2 py-0.5 font-semibold leading-4 text-on-action">
-                            週間
-                          </span>
-                          <span>減点 {item.task.penaltyPoints}点</span>
-                          <span>
-                            進捗 {item.weekCompletedCount}/{item.requiredCompletionsPerWeek}
-                          </span>
-                        </div>
-                        <CompletionSlots
-                          compact
-                          className="shrink-0 justify-end"
-                          slots={item.completionSlots}
-                        />
-                      </div>
-                    </div>
+                    {details}
                   </button>
                 </li>
               );
@@ -121,49 +121,21 @@ export function WeeklyTasksPanel({
                     className="pointer-events-none absolute inset-y-2 left-1/2 w-px -translate-x-1/2 border-l border-dashed border-line-strong/70"
                     aria-hidden="true"
                   />
-                  <div className="relative z-10 min-w-0">
-                    <div className="min-w-0">
-                      <div className="font-medium">{item.task.title}</div>
-                      {item.task.notes != null && item.task.notes !== "" ? (
-                        <div className="mt-1 whitespace-pre-wrap break-words text-xs text-secondary">
-                          {item.task.notes}
-                        </div>
-                      ) : null}
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-secondary">
-                          <span className="inline-flex items-center rounded-full bg-action px-2 py-0.5 font-semibold leading-4 text-on-action">
-                            週間
-                          </span>
-                          <span>減点 {item.task.penaltyPoints}点</span>
-                          <span>
-                            進捗 {item.weekCompletedCount}/{item.requiredCompletionsPerWeek}
-                          </span>
-                        </div>
-                        <CompletionSlots
-                          compact
-                          className="shrink-0 justify-end"
-                          slots={item.completionSlots}
-                        />
-                      </div>
-                    </div>
-                  </div>
+                  {details}
                   <button
                     type="button"
                     className="absolute inset-y-0 left-0 z-20 w-1/2 touch-manipulation rounded-l-xl disabled:cursor-not-allowed"
                     onClick={() => onDecrement(item.task.id)}
-                    disabled={item.weekCompletedCount <= 0 || pendingTasks.has(item.task.id)}
-                    aria-busy={pendingTasks.has(item.task.id)}
+                    disabled={item.weekCompletedCount <= 0 || isPending}
+                    aria-busy={isPending}
                     aria-label={`${item.task.title} を1減らす`}
                   />
                   <button
                     type="button"
                     className="absolute inset-y-0 right-0 z-20 w-1/2 touch-manipulation rounded-r-xl disabled:cursor-not-allowed"
                     onClick={() => onIncrement(item.task.id)}
-                    disabled={
-                      item.weekCompletedCount >= item.requiredCompletionsPerWeek ||
-                      pendingTasks.has(item.task.id)
-                    }
-                    aria-busy={pendingTasks.has(item.task.id)}
+                    disabled={isDone || isPending}
+                    aria-busy={isPending}
                     aria-label={`${item.task.title} を1増やす`}
                   />
                 </div>
@@ -175,7 +147,7 @@ export function WeeklyTasksPanel({
                   <Minus size={10} />
                 </span>
                 <span
-                  className={`pointer-events-none absolute top-1/2 right-0 z-30 translate-x-1/2 -translate-y-1/2 rounded-full p-0.5 shadow-sm transition-colors ${item.weekCompletedCount >= item.requiredCompletionsPerWeek ? "bg-surface-disabled text-muted" : "bg-action text-on-action"}`}
+                  className={`pointer-events-none absolute top-1/2 right-0 z-30 translate-x-1/2 -translate-y-1/2 rounded-full p-0.5 shadow-sm transition-colors ${isDone ? "bg-surface-disabled text-muted" : "bg-action text-on-action"}`}
                   aria-hidden="true"
                   data-testid={`weekly-increment-icon-${item.task.id}`}
                 >

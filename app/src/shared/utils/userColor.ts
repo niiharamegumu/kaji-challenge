@@ -16,11 +16,11 @@ function toLinear(channel: number): number {
   return ((normalized + 0.055) / 1.055) ** 2.4;
 }
 
-export function getReadableTextColor(bgHex: string): "#000000" | "#FFFFFF" {
-  const normalized = resolveUserColor(bgHex);
-  const r = Number.parseInt(normalized.slice(1, 3), 16);
-  const g = Number.parseInt(normalized.slice(3, 5), 16);
-  const b = Number.parseInt(normalized.slice(5, 7), 16);
+export function userColorStyle(colorHex?: string | null) {
+  const backgroundColor = resolveUserColor(colorHex);
+  const r = Number.parseInt(backgroundColor.slice(1, 3), 16);
+  const g = Number.parseInt(backgroundColor.slice(3, 5), 16);
+  const b = Number.parseInt(backgroundColor.slice(5, 7), 16);
   const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
-  return luminance > 0.55 ? "#000000" : "#FFFFFF";
+  return { backgroundColor, color: luminance > 0.55 ? "#000000" : "#FFFFFF" };
 }

@@ -49,7 +49,7 @@ export function DailyTasksPanel({
           disabled={items.length === 0}
           aria-disabled={items.length === 0 || isSaving}
           aria-busy={isSaving}
-          className={`ml-auto inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-opacity hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${allCompleted ? "border-transparent bg-[color:var(--color-matcha-700)] text-on-action focus-visible:outline-danger" : "border-[color:var(--color-matcha-400)] bg-surface text-[color:var(--color-matcha-700)] hover:bg-[color:var(--color-matcha-50)] focus-visible:outline-[color:var(--color-matcha-700)]"}`}
+          className={`ml-auto inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${allCompleted ? "border-transparent bg-[color:var(--color-matcha-700)] text-on-action" : "border-[color:var(--color-matcha-400)] bg-surface text-[color:var(--color-matcha-700)] hover:bg-[color:var(--color-matcha-50)]"}`}
           onClick={() => {
             if (!isSaving) onToggleAll();
           }}
@@ -93,7 +93,6 @@ export function DailyTasksPanel({
                   </span>
                 </div>
                 <CompletionSlots
-                  compact
                   className="shrink-0 justify-end"
                   slots={[{ slot: 1, actor: item.completedBy ?? null }]}
                 />

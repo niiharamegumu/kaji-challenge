@@ -1,6 +1,6 @@
 import { atom } from "jotai";
 
-export type ThemePreference = "system" | "dark" | "light";
+type ThemePreference = "system" | "dark" | "light";
 export const THEME_STORAGE_KEY = "kaji:theme:v1";
 const DARK_MEDIA_QUERY = "(prefers-color-scheme: dark)";
 
