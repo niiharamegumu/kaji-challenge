@@ -289,9 +289,16 @@ export interface ListTriggeredRuleIDsByMonthParams {
   MonthStart: string;
 }
 
-export interface GetLatestCloseRunTargetDateParams {
+export interface ListCloseRunGapsParams {
   TeamID: string;
-  Scope: string;
+  Scope: "day" | "week";
+  FirstTaskPeriod: string | null;
+  LastDuePeriod: string;
+}
+
+export interface CloseRunGap {
+  StartDate: string;
+  EndDate: string;
 }
 
 export interface CreateReminderParams {
@@ -529,7 +536,7 @@ export interface Repository {
   ): Promise<FindOldestMonthCloseCandidateRow>;
   GetMonthlyPenaltySummary(arg: GetMonthlyPenaltySummaryParams): Promise<MonthlyPenaltySummary>;
   ListTriggeredRuleIDsByMonth(arg: ListTriggeredRuleIDsByMonthParams): Promise<string[]>;
-  GetLatestCloseRunTargetDate(arg: GetLatestCloseRunTargetDateParams): Promise<string>;
+  ListCloseRunGaps(arg: ListCloseRunGapsParams): Promise<CloseRunGap[]>;
   CreateReminder(arg: CreateReminderParams): Promise<void>;
   DeleteExpiredOneTimeRemindersByTeam(
     arg: DeleteExpiredOneTimeRemindersByTeamParams,
