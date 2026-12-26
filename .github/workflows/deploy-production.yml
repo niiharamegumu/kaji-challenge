@@ -43,11 +43,11 @@ jobs:
       - uses: actions/setup-node@v6
         if: steps.current.outputs.deploy == 'true'
         with:
-          node-version: 24.22.3
+          node-version: 24.24.0
       - uses: oven-sh/setup-bun@v2
         if: steps.current.outputs.deploy == 'true'
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
           no-cache: true
       - name: Verify runtime security
         if: steps.current.outputs.deploy == 'true'
