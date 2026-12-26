@@ -20,7 +20,7 @@ import { AppError } from "../domain/errors";
 import { addDays, midnightJST, todayJST, weekStart } from "../domain/dates";
 import type { WeeklyRequirement } from "../domain/task-requirements";
 import { requiredForWeekSql } from "./task-requirements";
-import { summaryStatements } from "./summary-statements";
+import { penaltyRuleEffectiveBefore, summaryStatements } from "./summary-statements";
 import type { Database } from "./database";
 import { user } from "./auth-schema";
 import {
@@ -965,8 +965,7 @@ export class D1Repository implements P.Repository {
         and(
           eq(penaltyRules.team_id, arg.TeamID),
           this.teamAccess(penaltyRules.team_id),
-          lt(penaltyRules.created_at, arg.AsOf),
-          or(isNull(penaltyRules.deleted_at), gte(penaltyRules.deleted_at, arg.AsOf)),
+          penaltyRuleEffectiveBefore(arg.AsOf),
         ),
       )
       .orderBy(penaltyRules.threshold);
