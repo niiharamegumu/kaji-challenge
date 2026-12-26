@@ -167,6 +167,30 @@ it("does not announce the initial installation as an update", async () => {
   expect(reg.update).not.toHaveBeenCalled();
 });
 
+it("waits for an active registration on first installation", async () => {
+  const reg = registration();
+  reg.active = null;
+  reg.installing = worker();
+  register.mockResolvedValue(reg);
+  let activate!: () => void;
+  const ready = vi.fn(
+    () =>
+      new Promise<typeof reg>((resolve) => {
+        activate = () => {
+          reg.active = worker("activated");
+          resolve(reg);
+        };
+      }),
+  );
+  Object.defineProperty(container, "ready", { get: ready });
+  const { initializePWA, waitForPWARegistration } = await import("./pwa-register");
+  initializePWA();
+  const pending = waitForPWARegistration();
+  await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce());
+  activate();
+  expect(await pending).toBe(reg);
+});
+
 it("coalesces registration-time, focus and manual checks into one pending network update", async () => {
   const reg = registration();
   let finish!: () => void;

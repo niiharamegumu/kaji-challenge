@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createTestDatabase } from "../helpers/d1";
+import { eq, count } from "drizzle-orm";
 import { user } from "../../src/server/infrastructure/auth-schema";
+import { taskCompletionWeeklyEntries } from "../../src/server/infrastructure/schema";
 import { D1Repository } from "../../src/server/infrastructure/repository";
 import { provisionUser } from "../../src/server/application/provision-user";
 import { executeOperation } from "../../src/server/application/operations";
@@ -62,6 +64,7 @@ it.each([
   expect(weekly.completionSlots).toEqual(
     [1, 2, 3].map((slot) => ({
       slot,
+      completed: true,
       actor: { userId, effectiveName: "Weekly tester", colorHex: null },
     })),
   );
@@ -80,6 +83,62 @@ it.each([
   const again = responseSchemas.getTaskOverview.parse(await run("getTaskOverview", now));
   expect(again.weeklyTasks.find((item) => item.task.id === taskId)).toEqual(weekly);
 });
+
+it.each([1, 3])(
+  "shows and reverses one actorless entry for a %i-slot weekly task",
+  async (required) => {
+    const weekStart = "2026-09-21";
+    const pastWeekNow = new Date("2026-09-28T03:00:00Z");
+    const task = responseSchemas.postTask.parse(
+      await run("postTask", initialTime, {
+        title: `Actorless weekly task ${required}`,
+        type: "weekly",
+        penaltyPoints: 1,
+        requiredCompletionsPerWeek: required,
+      }),
+    );
+    await connection.db.insert(taskCompletionWeeklyEntries).values({
+      id: crypto.randomUUID(),
+      task_id: task.id,
+      week_start: weekStart,
+      completed_by_user_id: null,
+      created_at: initialTime.toISOString(),
+    });
+
+    const overview = responseSchemas.getTaskOverview.parse(
+      await run("getTaskOverview", initialTime),
+    );
+    const weekly = overview.weeklyTasks.find((item) => item.task.id === task.id)!;
+    expect(weekly.weekCompletedCount).toBe(1);
+    expect(weekly.completionSlots.map((slot) => slot.completed)).toEqual(
+      Array.from({ length: required }, (_, index) => index === 0),
+    );
+    expect(weekly.completionSlots[0].actor).toBeUndefined();
+    const summary = responseSchemas.getPenaltySummaryMonthly.parse(
+      await run("getPenaltySummaryMonthly", pastWeekNow, undefined, { month: "2026-09" }),
+    );
+    const item = summary.taskStatusByDate
+      .find((group) => group.date === weekStart)
+      ?.items.find((entry) => entry.taskId === task.id);
+    expect(item).toMatchObject({
+      completed: required === 1,
+      completionSlots: weekly.completionSlots,
+    });
+
+    const response = await run(
+      "postTaskCompletion",
+      pastWeekNow,
+      { targetDate: weekStart, action: required === 1 ? "incomplete" : "decrement" },
+      { taskId: task.id },
+    );
+    expect(response).toMatchObject({ completed: false, weeklyCompletedCount: 0 });
+    const rows = await connection.db
+      .select({ count: count() })
+      .from(taskCompletionWeeklyEntries)
+      .where(eq(taskCompletionWeeklyEntries.task_id, task.id));
+    expect(rows).toEqual([{ count: 0 }]);
+  },
+);
 it("starts a new week at Monday JST without deleting the previous week's history", async () => {
   const now = new Date("2026-09-27T15:00:00.000Z");
   const overview = responseSchemas.getTaskOverview.parse(await run("getTaskOverview", now));

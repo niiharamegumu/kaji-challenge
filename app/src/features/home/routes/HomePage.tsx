@@ -86,6 +86,7 @@ export function HomePage() {
   const { home, previousMonth, pendingTaskIds } = useHomePageQueries();
   const { currentUserId, displayName, colorHex } = useOutletContext<RootLayoutOutletContext>();
   const toggleMutation = useToggleCompletionMutation(
+    home.today,
     setStatus,
     currentUserId ? { userId: currentUserId, effectiveName: displayName, colorHex } : undefined,
   );

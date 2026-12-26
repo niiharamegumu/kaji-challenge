@@ -6,7 +6,7 @@ import AppShell from "./App";
 import { clearPWARefresh, notifyPWARefresh } from "./app/pwa";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { lazy, useState } from "react";
+import { lazy, Profiler, useState } from "react";
 import { getRouter } from "./router";
 function App() {
   const [router] = useState(getRouter);
@@ -375,6 +375,84 @@ describe("App", () => {
       expect(screen.getAllByText("KajiChalle").length).toBeGreaterThan(0);
       expect(screen.getAllByRole("button", { name: "Googleでログイン" }).length).toBeGreaterThan(0);
     });
+  });
+
+  it("drops the old team on a background getMe 403 and opens the newly verified team", async ({
+    onTestFinished,
+  }) => {
+    window.history.pushState({}, "", "/tasks");
+    const sockets: { close: ReturnType<typeof vi.fn> }[] = [];
+    class TestSocket {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      close = vi.fn();
+      constructor() {
+        sockets.push(this);
+      }
+    }
+    vi.stubGlobal("WebSocket", TestSocket);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const identity = (teamId: string, teamName: string) => ({
+      data: { user: { id: "u1", displayName: "Owner" }, memberships: [{ teamId, teamName }] },
+    });
+    const forbidden = { name: "ApiRequestError", status: 403, message: "Forbidden" };
+    let confirmIdentity!: (value: ReturnType<typeof identity>) => void;
+    mockGetMe
+      .mockResolvedValueOnce(identity("old", "旧チーム"))
+      .mockRejectedValueOnce(forbidden)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          confirmIdentity = resolve;
+        }),
+      );
+    mockListTasks
+      .mockResolvedValueOnce({ data: { items: [{ title: "旧所属の家事" }] } })
+      .mockResolvedValueOnce({ data: { items: [{ title: "新所属の家事" }] } });
+    function TeamTasks() {
+      const { data } = useSuspenseQuery(tasksQueryOptions);
+      return <div>{data[0]?.title}</div>;
+    }
+    mockTasksPage.mockImplementation(() => <TeamTasks />);
+
+    // Effectによるキャッシュ破棄より前の、403を受け取ったcommitも観測する。
+    const rejectedScreens: string[] = [];
+    render(
+      <Profiler
+        id="team"
+        onRender={() => {
+          if (appQueryClient.getQueryState(queryKeys.me)?.error === forbidden) {
+            rejectedScreens.push(document.body.textContent ?? "");
+          }
+        }}
+      >
+        <App />
+      </Profiler>,
+    );
+    expect(await screen.findByText("旧所属の家事")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "旧チーム" })).toBeInTheDocument();
+    expect(sockets).toHaveLength(1);
+
+    await act(async () => {
+      await appQueryClient.invalidateQueries({ queryKey: queryKeys.me });
+    });
+    await waitFor(() => expect(mockGetMe).toHaveBeenCalledTimes(3));
+    expect(rejectedScreens.length).toBeGreaterThan(0);
+    for (const text of rejectedScreens) expect(text).not.toMatch(/旧チーム|旧所属の家事/);
+    expect(screen.getByTestId("boot-screen")).toBeInTheDocument();
+    expect(sockets[0].close).toHaveBeenCalledWith(1000, "Leaving team");
+    expect(sockets).toHaveLength(1);
+    expect(appQueryClient.getQueryData(queryKeys.me)).toBeUndefined();
+    expect(appQueryClient.getQueryData(queryKeys.tasks)).toBeUndefined();
+
+    await act(async () => confirmIdentity(identity("new", "新チーム")));
+    expect(await screen.findByRole("heading", { name: "新チーム" })).toBeInTheDocument();
+    expect(await screen.findByText("新所属の家事")).toBeInTheDocument();
+    expect(screen.queryByText("旧所属の家事")).not.toBeInTheDocument();
+    expect(sockets).toHaveLength(2);
+    expect(window.location.pathname).toBe("/tasks");
   });
 
   it("uses cached me data without immediate refetch", async () => {

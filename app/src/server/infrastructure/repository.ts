@@ -20,7 +20,7 @@ import { AppError } from "../domain/errors";
 import { addDays, midnightJST, todayJST, weekStart } from "../domain/dates";
 import type { WeeklyRequirement } from "../domain/task-requirements";
 import { requiredForWeekSql } from "./task-requirements";
-import { summaryStatements } from "./summary-statements";
+import { penaltyRuleEffectiveBefore, summaryStatements } from "./summary-statements";
 import type { Database } from "./database";
 import { user } from "./auth-schema";
 import {
@@ -828,18 +828,28 @@ export class D1Repository implements P.Repository {
     return rows.map((row) => row.id);
   }
 
-  async GetLatestCloseRunTargetDate(arg: P.GetLatestCloseRunTargetDateParams): Promise<string> {
-    const rows = await this.db
-      .select({ date: sql<string>`COALESCE(MAX(${closeRuns.target_date}), '')` })
-      .from(closeRuns)
-      .where(
-        and(
-          eq(closeRuns.team_id, arg.TeamID),
-          eq(closeRuns.scope, arg.Scope),
-          this.teamAccess(closeRuns.team_id),
-        ),
-      );
-    return required(rows, "GetLatestCloseRunTargetDate").date;
+  async ListCloseRunGaps(arg: P.ListCloseRunGapsParams): Promise<P.CloseRunGap[]> {
+    const daily = arg.Scope === "day";
+    const step = daily ? "+1 day" : "+7 days";
+    const back = daily ? "-1 day" : "-7 days";
+    // The final boundary also exposes an unclosed tail. Earlier boundaries may come
+    // from month coverage filled ahead of Cron, leaving gaps on either side.
+    return this.db.all<P.CloseRunGap>(sql`
+      WITH boundaries(target_date) AS (
+        SELECT target_date FROM close_runs
+        WHERE team_id = ${arg.TeamID} AND scope = ${daily ? "close_day" : "close_week"}
+          AND target_date <= ${arg.LastDuePeriod}
+        UNION ALL SELECT date(${arg.LastDuePeriod}, ${step})
+      ), gaps AS (
+        SELECT COALESCE(date(LAG(target_date) OVER (ORDER BY target_date), ${step}),
+                        ${arg.FirstTaskPeriod}) AS StartDate,
+               date(target_date, ${back}) AS EndDate
+        FROM boundaries
+      )
+      SELECT StartDate, EndDate FROM gaps
+      WHERE StartDate <= EndDate AND ${this.teamAccess(arg.TeamID)}
+      ORDER BY StartDate
+    `);
   }
   async CreateReminder(arg: P.CreateReminderParams): Promise<void> {
     await this.db
@@ -955,8 +965,7 @@ export class D1Repository implements P.Repository {
         and(
           eq(penaltyRules.team_id, arg.TeamID),
           this.teamAccess(penaltyRules.team_id),
-          lt(penaltyRules.created_at, arg.AsOf),
-          or(isNull(penaltyRules.deleted_at), gte(penaltyRules.deleted_at, arg.AsOf)),
+          penaltyRuleEffectiveBefore(arg.AsOf),
         ),
       )
       .orderBy(penaltyRules.threshold);

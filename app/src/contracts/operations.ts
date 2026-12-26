@@ -185,6 +185,7 @@ export const TaskCompletionActorSchema = z.object({
 });
 export const TaskCompletionSlotSchema = z.object({
   slot: z.number().int(),
+  completed: z.boolean(),
   actor: TaskCompletionActorSchema.nullable().optional(),
 });
 export const PenaltyRuleSchema = z.object({
@@ -248,7 +249,11 @@ export const MonthlyPenaltyTotalsSchema = z.object({
   weeklyPenaltyTotal: z.number().int(),
   totalPenalty: z.number().int(),
   isClosed: z.boolean(),
-  triggeredPenaltyRuleIds: z.array(z.string()),
+  triggeredPenaltyRuleIds: z
+    .array(z.string())
+    .describe(
+      "対象月末（JST）に存在したルールのうち、月の合計減点がしきい値に達したルールのID。締め済み月は保存済みのIDを返す。",
+    ),
 });
 export const MonthlyPenaltySummarySchema = MonthlyPenaltyTotalsSchema.extend({
   taskStatusByDate: z.array(MonthlyTaskStatusGroupSchema),

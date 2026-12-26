@@ -16,7 +16,7 @@ it.each(["daily", "weekly"] as const)(
       penaltyPoints: 1,
       completed: false,
       isDeleted: false,
-      completionSlots: [{ slot: 1 }],
+      completionSlots: [{ slot: 1, completed: false }],
     };
     const onUpdate = vi.fn();
     const props = { item, targetDate: "2026-03-09", onUpdate };
@@ -49,6 +49,7 @@ it.each(["daily", "weekly"] as const)(
           completionSlots: [
             {
               slot: 1,
+              completed: true,
               actor: { userId: "user-1", effectiveName: "花子", colorHex: "#228B22" },
             },
           ],

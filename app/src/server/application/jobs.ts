@@ -52,19 +52,21 @@ export async function closeOutstanding(
         (await repository.DeleteExpiredOneTimeRemindersByTeam({ TeamID: teamId, StartDate: today }))
       )
         changed = true;
-      const latest = await repository.GetLatestCloseRunTargetDate({
+      const createdAt = await repository.GetEarliestTaskCreatedAtByTeam(teamId);
+      const firstDay = createdAt ? todayJST(new Date(createdAt)) : null;
+      const gaps = await repository.ListCloseRunGaps({
         TeamID: teamId,
-        Scope: scope === "day" ? "close_day" : "close_week",
+        Scope: scope,
+        FirstTaskPeriod: firstDay && scope === "week" ? weekStart(firstDay) : firstDay,
+        LastDuePeriod: last,
       });
-      const seed = latest ? "" : await repository.GetEarliestTaskCreatedAtByTeam(teamId);
-      if (!latest && !seed) continue;
-      let date = latest ? addDays(latest, daysPerPeriod) : todayJST(new Date(seed));
-      if (scope === "week") date = weekStart(date);
-      for (; date <= last; date = addDays(date, daysPerPeriod)) {
-        const closed = await repository.ClosePeriod(teamId, scope, date);
-        if (closed) {
-          periods++;
-          changed = true;
+      for (const { StartDate, EndDate } of gaps) {
+        for (let date = StartDate; date <= EndDate; date = addDays(date, daysPerPeriod)) {
+          const closed = await repository.ClosePeriod(teamId, scope, date);
+          if (closed) {
+            periods++;
+            changed = true;
+          }
         }
       }
     } catch {

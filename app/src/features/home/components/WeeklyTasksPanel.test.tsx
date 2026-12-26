@@ -6,6 +6,7 @@ import type { TaskOverviewWeeklyTask } from "../../../lib/api/operations";
 import { WeeklyTasksPanel } from "./WeeklyTasksPanel";
 
 function buildWeeklyTask(overrides: Partial<TaskOverviewWeeklyTask> = {}): TaskOverviewWeeklyTask {
+  const { weekCompletedCount = 1, requiredCompletionsPerWeek = 3 } = overrides;
   return {
     task: {
       id: "task-1",
@@ -14,18 +15,18 @@ function buildWeeklyTask(overrides: Partial<TaskOverviewWeeklyTask> = {}): TaskO
       notes: "リビング中心",
       type: "weekly",
       penaltyPoints: 1,
-      requiredCompletionsPerWeek: 3,
+      requiredCompletionsPerWeek,
       sortKey: 1,
       createdAt: "2026-02-01T00:00:00Z",
       updatedAt: "2026-02-01T00:00:00Z",
     },
-    weekCompletedCount: 1,
-    requiredCompletionsPerWeek: 3,
-    completionSlots: [
-      { slot: 1, actor: { userId: "u1", effectiveName: "めぐ" } },
-      { slot: 2, actor: null },
-      { slot: 3, actor: null },
-    ],
+    weekCompletedCount,
+    requiredCompletionsPerWeek,
+    completionSlots: Array.from({ length: requiredCompletionsPerWeek }, (_, index) => ({
+      slot: index + 1,
+      completed: index < weekCompletedCount,
+      actor: index < weekCompletedCount ? { userId: "u1", effectiveName: "めぐ" } : null,
+    })),
     ...overrides,
   };
 }

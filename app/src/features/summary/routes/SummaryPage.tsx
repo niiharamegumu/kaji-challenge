@@ -289,7 +289,7 @@ export function SummaryPage() {
               <>
                 <span className="ml-1 text-xs text-secondary">締め済み</span>
                 <InfoHelp label="締め済み月の再計算について">
-                  締め済み月のタスクを変更すると、操作対象外を含め、現在設定で月全体の合計減点と発動ペナルティを再計算します。
+                  締め済み月のタスクを変更すると、他のタスクも含めて、現在のタスク設定で月全体の減点を再計算します。ペナルティの判定には対象月末（日本時間）に有効だったルールを使います。
                 </InfoHelp>
               </>
             ) : null}
@@ -424,7 +424,7 @@ export function SummaryPage() {
         message={
           closeCandidate == null
             ? ""
-            : `${closeCandidate.dailyThroughDate}までの日次と、終了日の日曜日が${formatMonthLabel(month)}に属する${closeCandidate.weeklyThroughDate}までの週次を対象にします。月またぎ週は終了日を含む月へ計上し、現在のタスク設定とルールで月全体を再計算します。`
+            : `${closeCandidate.dailyThroughDate}までの日次と、終了日の日曜日が${formatMonthLabel(month)}に属する${closeCandidate.weeklyThroughDate}までの週次を対象にします。月またぎ週は終了日を含む月へ計上し、現在のタスク設定で月全体の減点を再計算します。ペナルティの判定には対象月末（日本時間）に有効だったルールを使います。`
         }
         confirmLabel="再計算して締める"
         onCancel={() => {

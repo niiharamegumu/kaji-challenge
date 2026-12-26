@@ -16,7 +16,7 @@ Cloudflare D1に19テーブルを持つ。ユーザー情報の正本はBetter A
 | 週次完了 | `task_completion_weekly_entries` | 1週間に複数回の完了・実行者・取り消す順番。日次と制約が異なる |
 | 予定 | `reminders` | チーム共有の単発・繰り返し予定 |
 | ペナルティ | `penalty_rules` | 適用条件と論理削除 |
-| 月次確定 | `monthly_penalty_summaries`・`monthly_penalty_summary_triggered_rules` | 月次合計・締め状態・締め時点の発動ルールID。現在の定義だけからは確定状態を再現できない |
+| 月次確定 | `monthly_penalty_summaries`・`monthly_penalty_summary_triggered_rules` | 月次合計・締め状態・発動ルールID。月次締めと締め済み月の過去修正で、対象月末（JST）に有効だったルールから発動IDを保存する |
 | 締め台帳 | `close_runs` | 日次/週次の処理済み期間を記録し、補完・再実行時の二重計上を防止 |
 | Push | `push_subscriptions`・`push_delivery` | 購読と配信枠・lease・送信成功を分離。同じ枠の成功済み購読への再送を防止 |
 

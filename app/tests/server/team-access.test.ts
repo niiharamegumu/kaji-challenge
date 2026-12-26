@@ -249,9 +249,15 @@ const reads: ReadCase[] = [
     denied: [],
   },
   {
-    name: "GetLatestCloseRunTargetDate",
-    run: (r, f) => r.GetLatestCloseRunTargetDate({ TeamID: f.team, Scope: "close_day" }),
-    denied: "",
+    name: "ListCloseRunGaps",
+    run: (r, f) =>
+      r.ListCloseRunGaps({
+        TeamID: f.team,
+        Scope: "day",
+        FirstTaskPeriod: "2026-09-01",
+        LastDuePeriod: "2026-10-01",
+      }),
+    denied: [],
   },
   {
     name: "FindOldestMonthCloseCandidate",

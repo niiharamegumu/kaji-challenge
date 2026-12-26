@@ -76,7 +76,11 @@ export function slots(
   required: number,
   actors: Map<number, M.TaskCompletionActor | undefined>,
 ): M.TaskCompletionSlot[] {
-  return Array.from({ length: required }, (_, i) => ({ slot: i + 1, actor: actors.get(i + 1) }));
+  return Array.from({ length: required }, (_, i) => ({
+    slot: i + 1,
+    completed: actors.has(i + 1),
+    actor: actors.get(i + 1),
+  }));
 }
 export function push(r: P.ListPushSubscriptionsByUserIDRow): M.PushSubscription {
   return {

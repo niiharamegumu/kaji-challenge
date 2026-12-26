@@ -93,7 +93,7 @@ export function DailyTasksPanel({
                 </div>
                 <CompletionSlots
                   className="shrink-0 justify-end"
-                  slots={[{ slot: 1, actor: item.completedBy ?? null }]}
+                  slots={[{ slot: 1, completed: item.completedToday, actor: item.completedBy }]}
                 />
               </div>
             </button>

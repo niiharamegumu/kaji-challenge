@@ -7,6 +7,7 @@ import { responseSchemas } from "../../src/contracts/operations";
 import { monthlySummary, overview } from "../../src/server/application/summary";
 import { user } from "../../src/server/infrastructure/auth-schema";
 import {
+  penaltyRules,
   tasks,
   taskCompletionDaily,
   taskCompletionWeeklyEntries,
@@ -139,6 +140,98 @@ it("preserves open and closed penalty rules when loading totals alone", async ()
     expect(responseSchemas.getPenaltySummaryMonthly.safeParse(result.data).success).toBe(false);
     expect(await monthlySummary(repository, teamId, params.month, now)).toMatchObject(totals);
   }
+});
+
+it("uses the November month-end rules for the preview, close and past completion changes", async () => {
+  const { db, repository } = connection;
+  const userId = "month-end-member";
+  const taskDate = new Date("2026-11-29T00:00:00+09:00");
+  const lastInstant = "2026-11-30T14:59:59.999Z";
+  const boundary = "2026-11-30T15:00:00.000Z";
+  const december2 = "2026-12-01T15:00:00.000Z";
+  const context = { userId, now: new Date("2026-12-03T00:00:00+09:00"), vapidPublicKey: "" };
+  const params = { month: "2026-11" };
+  await db.insert(user).values({ id: userId, name: userId, email: "month-end@example.com" });
+  await provisionUser(repository, userId, taskDate);
+  const task = responseSchemas.postTask.parse(
+    (
+      await executeOperation(
+        repository,
+        {
+          operation: "postTask",
+          params: {},
+          body: { title: "掃除", type: "daily", penaltyPoints: 3 },
+        },
+        { ...context, now: taskDate },
+      )
+    ).data,
+  );
+  const rule = (id: string, threshold: number, created: string, deleted: string | null = null) => ({
+    id,
+    name: id,
+    threshold,
+    team_id: task.teamId,
+    created_at: created,
+    deleted_at: deleted,
+    updated_at: deleted ?? created,
+  });
+  await db
+    .insert(penaltyRules)
+    .values([
+      rule("added-last-ms", 1, lastInstant),
+      rule("deleted-last-ms", 2, taskDate.toISOString(), lastInstant),
+      rule("deleted-at-midnight", 3, taskDate.toISOString(), boundary),
+      rule("added-at-midnight", 4, boundary),
+      rule("added-dec-2", 5, december2),
+      rule("deleted-dec-2", 6, taskDate.toISOString(), december2),
+    ]);
+
+  const readTotals = async (at = context.now) =>
+    responseSchemas.getMonthlyPenaltyTotals.parse(
+      (
+        await executeOperation(
+          repository,
+          { operation: "getMonthlyPenaltyTotals", params },
+          { ...context, now: at },
+        )
+      ).data,
+    );
+  const expectMonth = async (closed: boolean, total: number, ruleIds: string[]) => {
+    const totals = await readTotals();
+    expect(totals).toMatchObject({ isClosed: closed, totalPenalty: total });
+    expect([...totals.triggeredPenaltyRuleIds].sort()).toEqual(ruleIds);
+    const summary = await executeOperation(
+      repository,
+      { operation: "getPenaltySummaryMonthly", params },
+      context,
+    );
+    expect(responseSchemas.getPenaltySummaryMonthly.parse(summary.data)).toMatchObject(totals);
+  };
+  const lowRules = ["added-last-ms", "deleted-at-midnight"];
+  const allRules = [...lowRules, "deleted-dec-2"];
+
+  await repository.ClosePeriod(task.teamId, "day", "2026-11-29");
+  const novemberPreview = await readTotals(new Date(lastInstant));
+  expect([...novemberPreview.triggeredPenaltyRuleIds].sort()).toEqual(lowRules);
+  await repository.ClosePeriod(task.teamId, "day", "2026-11-30");
+  await expectMonth(false, 6, allRules);
+  await executeOperation(repository, { operation: "postMonthClose", params }, context);
+  await expectMonth(true, 6, allRules);
+
+  const correctNovember = (action: "complete" | "incomplete") =>
+    executeOperation(
+      repository,
+      {
+        operation: "postTaskCompletion",
+        params: { taskId: task.id },
+        body: { action, targetDate: "2026-11-30" },
+      },
+      context,
+    );
+  await correctNovember("complete");
+  await expectMonth(true, 3, lowRules);
+  await correctNovember("incomplete");
+  await expectMonth(true, 6, allRules);
 });
 
 it("only changes requested effective daily tasks and keeps the original actor on conflict", async () => {
