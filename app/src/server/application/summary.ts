@@ -167,17 +167,15 @@ export async function monthlyPenaltyTotals(
   repo: Repository,
   teamId: string,
   month: string,
-  now: Date,
 ): Promise<M.MonthlyPenaltyTotals> {
   const summary = await readSummary(repo, teamId, month);
   const total = summary.DailyPenaltyTotal + summary.WeeklyPenaltyTotal;
-  const end = midnightJST(nextMonth(month));
   const triggered = summary.IsClosed
     ? await repo.ListTriggeredRuleIDsByMonth({ TeamID: teamId, MonthStart: month + "-01" })
     : (
         await repo.ListPenaltyRulesEffectiveAtByTeamID({
           TeamID: teamId,
-          AsOf: now.toISOString() < end ? now.toISOString() : end,
+          AsOf: midnightJST(nextMonth(month)),
         })
       )
         .filter((r) => r.Threshold <= total)
@@ -206,7 +204,7 @@ export async function monthlySummary(
   const fromWeek = weekStart(start);
   const beforeWeek = addDays(end, -6);
   const [summary, tasks, daily, weekly] = await Promise.all([
-    monthlyPenaltyTotals(repo, teamId, month, now),
+    monthlyPenaltyTotals(repo, teamId, month),
     repo.ListTasksForMonthlyStatusByTeam({
       TeamID: teamId,
       DeletedAt: midnightJST(start),
