@@ -50,7 +50,7 @@ function fixture(): MonthlyPenaltySummary {
           penaltyPoints: 1,
           completed: false,
           isDeleted: false,
-          completionSlots: [{ slot: 1 }],
+          completionSlots: [{ slot: 1, completed: false }],
         },
         {
           taskId: "weekly",
@@ -59,7 +59,11 @@ function fixture(): MonthlyPenaltySummary {
           penaltyPoints: 1,
           completed: false,
           isDeleted: false,
-          completionSlots: [{ slot: 1 }, { slot: 2 }, { slot: 3 }],
+          completionSlots: [
+            { slot: 1, completed: false },
+            { slot: 2, completed: false },
+            { slot: 3, completed: false },
+          ],
         },
         {
           taskId: "once",
@@ -68,7 +72,7 @@ function fixture(): MonthlyPenaltySummary {
           penaltyPoints: 1,
           completed: false,
           isDeleted: false,
-          completionSlots: [{ slot: 1 }],
+          completionSlots: [{ slot: 1, completed: false }],
         },
       ],
     })),
@@ -179,7 +183,7 @@ it.each(["daily", "once"])(
     const data = fixture();
     const item = data.taskStatusByDate[0].items.find((entry) => entry.taskId === id)!;
     item.completed = true;
-    item.completionSlots[0].actor = other;
+    item.completionSlots[0] = { slot: 1, completed: true, actor: other };
     const saved = deferred();
     api.save.mockReturnValue(saved.promise);
     const { user } = setup(data);
@@ -228,9 +232,32 @@ it("accepts three weekly taps before any response and preserves the count throug
   await waitFor(() => expect(api.load).toHaveBeenCalledTimes(1));
 });
 
+it.each(["once", "weekly"])("counts and cancels a saved %s slot with no actor", async (id) => {
+  const data = fixture();
+  const item = data.taskStatusByDate[0].items.find((entry) => entry.taskId === id)!;
+  const required = item.completionSlots.length;
+  item.completed = required === 1;
+  item.completionSlots[0] = { slot: 1, completed: true, actor: null };
+  const saved = deferred();
+  api.save.mockReturnValue(saved.promise);
+  const { client, user } = setup(data);
+  const task = row(id);
+  expect(task.getAllByRole("button", { name: /1回取り消す/ })).toHaveLength(1);
+  expect(task.queryAllByRole("button", { name: /1回追加/ })).toHaveLength(required - 1);
+  await user.click(task.getByRole("button", { name: "1回目: 完了（完了者不明）: 1回取り消す" }));
+  expect(api.save).toHaveBeenCalledExactlyOnceWith(id, {
+    targetDate: "2026-03-09",
+    action: required === 1 ? "incomplete" : "decrement",
+  });
+  expect(task.getAllByRole("button", { name: /未完了: 1回追加/ })).toHaveLength(required);
+  await act(async () => saved.resolve(response(id, 0, false)));
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  expect(task.getAllByRole("button", { name: /未完了: 1回追加/ })).toHaveLength(required);
+});
+
 it("keeps the other member and the successful weekly increment when one of two additions fails", async () => {
   const data = fixture();
-  data.taskStatusByDate[0].items[1].completionSlots[0].actor = other;
+  data.taskStatusByDate[0].items[1].completionSlots[0] = { slot: 1, completed: true, actor: other };
   const first = deferred(),
     second = deferred();
   api.save.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
@@ -364,15 +391,21 @@ it("retains saved summary references when pending targets no longer exist", () =
   expect(result.current.taskStatusByDate).toBe(summary.taskStatusByDate);
 });
 
-it("preserves weekly actor slots through alternating pending increments and decrements", async () => {
+it("preserves an actorless weekly slot through alternating pending increments and decrements", async () => {
   const summary = fixture();
-  summary.taskStatusByDate[0].items[1].completionSlots[0].actor = other;
+  summary.taskStatusByDate[0].items[1].completionSlots[0] = {
+    slot: 1,
+    completed: true,
+    actor: null,
+  };
   api.save.mockReturnValue(new Promise(() => {}));
   const { user } = setup(summary);
   await user.click(row("weekly").getByRole("button", { name: "2回目: 未完了: 1回追加" }));
   await user.click(row("weekly").getByRole("button", { name: "2回目: 自分: 1回取り消す" }));
   await user.click(row("weekly").getByRole("button", { name: "2回目: 未完了: 1回追加" }));
-  expect(row("weekly").getByRole("button", { name: "1回目: 別の人: 1回取り消す" })).toBeVisible();
+  expect(
+    row("weekly").getByRole("button", { name: "1回目: 完了（完了者不明）: 1回取り消す" }),
+  ).toBeVisible();
   expect(row("weekly").getByRole("button", { name: "2回目: 自分: 1回取り消す" })).toBeVisible();
   expect(row("weekly").getByRole("button", { name: "3回目: 未完了: 1回追加" })).toBeVisible();
 });
