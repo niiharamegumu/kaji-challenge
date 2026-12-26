@@ -1,9 +1,10 @@
-import { sql, and, eq, type SQL } from "drizzle-orm";
+import { sql, and, eq, gte, isNull, lt, or, type SQL } from "drizzle-orm";
 import type { Database } from "./database";
 import {
   monthlyPenaltySummaries as summaries,
   monthlyPenaltySummaryTriggeredRules as triggered,
   closeRuns,
+  penaltyRules,
 } from "./schema";
 import { addDays, midnightJST, nextMonth, weekStart } from "../domain/dates";
 import { requiredForWeekSql } from "./task-requirements";
@@ -16,6 +17,14 @@ type SummaryOptions = {
   openPeriodOnly?: boolean;
   access: SQL;
 };
+
+/** 翌月初の境界ちょうどの追加・削除は、どちらも翌月の変更として扱う。 */
+export function penaltyRuleEffectiveBefore(cutoff: string) {
+  return and(
+    lt(penaltyRules.created_at, cutoff),
+    or(isNull(penaltyRules.deleted_at), gte(penaltyRules.deleted_at, cutoff)),
+  );
+}
 
 /** 日次は当月の日付、週次は日曜日が当月に含まれる週だけを計上する。 */
 function monthCoverageDates(start: string, end: string) {
@@ -125,12 +134,13 @@ export function summaryStatements(db: Database, options: SummaryOptions) {
   const insertTriggeredRules = db
     .insert(triggered)
     .select(sql`
-      SELECT r.team_id, s.month_start, r.id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-      FROM penalty_rules r
-      JOIN monthly_penalty_summaries s ON s.team_id = r.team_id
+      SELECT s.team_id, s.month_start, penalty_rules.id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      FROM penalty_rules
+      JOIN monthly_penalty_summaries s ON s.team_id = penalty_rules.team_id
       WHERE s.team_id = ${teamId} AND s.month_start = ${start}
-        AND (s.is_closed = 1 OR ${closeMonth ? 1 : 0}) AND r.deleted_at IS NULL
-        AND r.threshold <= s.daily_penalty_total + s.weekly_penalty_total
+        AND (s.is_closed = 1 OR ${closeMonth ? 1 : 0})
+        AND ${penaltyRuleEffectiveBefore(midnightJST(end))}
+        AND penalty_rules.threshold <= s.daily_penalty_total + s.weekly_penalty_total
         AND ${allowed}
     `)
     .onConflictDoNothing();
